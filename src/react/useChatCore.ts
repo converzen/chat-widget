@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { createChatCore, type ChatCoreState, type ChatCoreStore } from '../core/chatCore';
+import { createChatCore, type ChatCoreOptions, type ChatCoreState, type ChatCoreStore } from '../core/chatCore';
 import type { WidgetConfig } from '../types';
 
 export type UseChatCoreResult = ChatCoreState & Omit<ChatCoreStore, 'getState' | 'subscribe'>;
@@ -42,8 +42,18 @@ const SERVER_SNAPSHOT: ChatCoreState = {
   voiceTtsPref: null,
 };
 
-export function useChatCore(config: WidgetConfig): UseChatCoreResult {
-  const store = useMemo(() => createChatCore(config), [config]);
+/**
+ * `options.voiceSessionFactory` enables voice (startVoice/stopVoice/
+ * setVoiceTts); without it those actions are no-ops, as in the text-only
+ * widget. Pass `createVoiceSession` from '@converzen/chat-widget/voice-session'
+ * (a separate entry, so text-only apps never bundle the WebRTC code).
+ */
+export function useChatCore(config: WidgetConfig, options: ChatCoreOptions = {}): UseChatCoreResult {
+  const { voiceSessionFactory } = options;
+  const store = useMemo(
+    () => createChatCore(config, { voiceSessionFactory }),
+    [config, voiceSessionFactory],
+  );
   const state = useSyncExternalStore(store.subscribe, store.getState, () => SERVER_SNAPSHOT);
 
   // Stop a still-streaming reply when this store is dropped (unmount, or a

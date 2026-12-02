@@ -38,6 +38,16 @@
         "default": "./dist/core.js"
       }
     },
+    "./voice-session": {
+      "import": {
+        "types": "./dist/voice-session.d.mts",
+        "default": "./dist/voice-session.mjs"
+      },
+      "require": {
+        "types": "./dist/voice-session.d.ts",
+        "default": "./dist/voice-session.js"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react.d.mts",

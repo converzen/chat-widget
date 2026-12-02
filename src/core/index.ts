@@ -5,7 +5,8 @@
  * than the ones this package ships adapters for (see ../react/index.ts).
  */
 
-export { createChatCore, sanitizeCards, type ChatCoreState, type ChatCoreStore } from './chatCore';
+export { createChatCore, sanitizeCards, type ChatCoreState, type ChatCoreStore, type ChatCoreOptions } from './chatCore';
+export type { VoiceStatus, VoiceStage, VoiceServerEvent, VoiceClientMessage, VoiceSessionCallbacks, VoiceSessionStartParams, VoiceSessionHandle, VoiceSessionFactory } from '../types';
 export type { WidgetConfig, WidgetStyle, WidgetIcons, TokenResponse, ChatMessage, ChatPersonaIdentifier, ChatCard, AssistantMessageEvent } from '../types';
 export type { CaptchaMount } from '../clientId';
 export type { EndUserAuth } from '../endUserAuth';
