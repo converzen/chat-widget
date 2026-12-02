@@ -10,9 +10,14 @@
  * status/input/response/error and barge-in JSON on the data channel and the
  * spoken replies on the remote track attached to `audioElement`; the widget
  * sends text_input / set_tts control messages back on the same channel.
+ *
+ * Also the entry for @converzen/chat-widget/voice-session: pass
+ * createVoiceSession as `voiceSessionFactory` to createChatCore (core) or
+ * useChatCore (react) to give a custom UI voice.
  */
 
 import { micError, rejectedResponse } from '../core/voiceErrors';
+export type { VoiceSessionFactory, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
 import type { VoiceClientMessage, VoiceServerEvent, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
 
 export async function createVoiceSession(params: VoiceSessionStartParams): Promise<VoiceSessionHandle> {

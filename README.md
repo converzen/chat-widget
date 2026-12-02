@@ -572,6 +572,23 @@ export function MyChatPanel() {
 
 `useChatCore`/`createChatCore` return the same shape: chat state (`messages`, `isOpen`, `isStreaming`, `streamingMessage`, `thinkingMessage`, `activeToolCall`, `sessionId`, ...) plus actions (`sendMessage`, `open`, `close`, `clearHistory`, ...). `getPositionStyles`/`getDialogSize`/`getFrameColor`/`getButtonColors` (also exported from both entries) are available if you want to honor a `WidgetStyle` config the same way the default presentation does, but you're free to ignore them and build your own styling entirely.
 
+### Voice in a custom UI
+
+The state also carries `voiceStatus`, `voiceStage`, `voiceError`, `voiceTts` and the actions `startVoice(audioElement)`, `stopVoice()`, `setVoiceTts(enabled)`. They do nothing until you pass a voice session factory. That factory, `createVoiceSession`, has its own entry, **`@converzen/chat-widget/voice-session`**, so text-only apps never bundle the WebRTC code:
+
+```tsx
+import { useChatCore } from '@converzen/chat-widget/react';
+import { createVoiceSession } from '@converzen/chat-widget/voice-session';
+
+const VOICE = { voiceSessionFactory: createVoiceSession }; // stable reference
+
+const chat = useChatCore(config, VOICE);
+// <audio ref={audioRef} autoPlay /> plays the spoken replies
+// <button onClick={() => chat.startVoice(audioRef.current)}>Talk</button>
+```
+
+With `/core`, pass the same option: `createChatCore(config, { voiceSessionFactory: createVoiceSession })`.
+
 ## Examples
 
 ### Example 1: Simple Integration with API Key

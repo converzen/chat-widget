@@ -112,6 +112,24 @@ export default defineConfig([
     platform: 'browser',
   },
   {
+    // @converzen/chat-widget/voice-session - the WebRTC voice session
+    // factory on its own, for custom UIs built on /core or /react. Kept out
+    // of both so text-only consumers never bundle getUserMedia/WebRTC code.
+    // No Preact, no React.
+    entry: {
+      'voice-session': 'src/voice/voiceSession.ts',
+    },
+    format: ['esm', 'cjs'],
+    outDir: 'dist',
+    outExtension: ({ format }) => ({ js: format === 'esm' ? '.mjs' : '.js' }),
+    clean: false,
+    minify: true,
+    treeshake: true,
+    bundle: true,
+    dts: true,
+    platform: 'browser',
+  },
+  {
     // @converzen/chat-widget/react - the React adapter. `react` stays
     // external (a peer dependency, see package.json) so a consumer's own
     // React instance is reused rather than a second copy getting bundled in.

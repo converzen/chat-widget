@@ -7,5 +7,7 @@
  */
 
 export { useChatCore, type UseChatCoreResult } from './useChatCore';
+export type { ChatCoreOptions } from '../core/chatCore';
+export type { VoiceStatus, VoiceStage, VoiceServerEvent, VoiceSessionFactory } from '../types';
 export type { WidgetConfig, WidgetStyle, WidgetIcons, TokenResponse, ChatMessage, ChatPersonaIdentifier, ChatCard, AssistantMessageEvent } from '../types';
 export { getPositionStyles, getDialogSize, getFrameColor, getButtonColors, DIALOG_MAX_WIDTH, DIALOG_MAX_HEIGHT } from '../styleHelpers';
