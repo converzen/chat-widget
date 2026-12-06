@@ -21,7 +21,7 @@ export type { VoiceSessionFactory, VoiceSessionHandle, VoiceSessionStartParams }
 import type { VoiceClientMessage, VoiceServerEvent, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
 
 export async function createVoiceSession(params: VoiceSessionStartParams): Promise<VoiceSessionHandle> {
-  const { baseUrl, token, sessionId, audioElement, tts, callbacks } = params;
+  const { baseUrl, token, sessionId, audioElement, tts, mcpResources, callbacks } = params;
   const log = (m: string) => callbacks.onLog?.(m);
 
   // Ask for the mic first - a denial here should fail before we open any
@@ -90,9 +90,12 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(
-      typeof tts === 'boolean' ? { sdp: offer.sdp, session_id: sid, tts } : { sdp: offer.sdp, session_id: sid },
-    ),
+    body: JSON.stringify({
+      sdp: offer.sdp,
+      session_id: sid,
+      ...(typeof tts === 'boolean' ? { tts } : {}),
+      ...(mcpResources && mcpResources.length > 0 ? { mcp_resources: mcpResources } : {}),
+    }),
   });
 
   if (!resp.ok) {
