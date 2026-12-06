@@ -240,9 +240,15 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     const getToken = config.getToken;
 
     if (!forceRefresh) {
-      const now = Date.now() / 1000 + 5;
+      // TokenResponse.expiresAt is documented in milliseconds; this compared
+      // it to seconds, so a cached token never expired and voice started with
+      // a stale one (401 -> "Voice is not available"). Values below 1e12 are
+      // taken as seconds, so a host sending those keeps its cache instead of
+      // minting a token per request.
       const cached = tokenCache;
-      const isTokenValid = cached && (cached.expiresAt == null || cached.expiresAt > now);
+      const expiresMs =
+        cached?.expiresAt == null ? null : cached.expiresAt < 1e12 ? cached.expiresAt * 1000 : cached.expiresAt;
+      const isTokenValid = cached && (expiresMs == null || expiresMs > Date.now() + 5000);
       if (isTokenValid) {
         return { token: cached.token, type: 'bearer' };
       }
