@@ -115,6 +115,10 @@ export interface VoiceSessionStartParams {
   audioElement?: HTMLAudioElement | null
   // Speak replies (true) or text only (false); unset = the persona's default.
   tts?: boolean | null
+  // MCP resource URIs read into every voice turn's context - the voice
+  // counterpart of text chat's per-request `mcp_resources` (chatCore takes
+  // them from WidgetConfig.extraContext.mcp_resources).
+  mcpResources?: string[]
   callbacks: VoiceSessionCallbacks
 }
 

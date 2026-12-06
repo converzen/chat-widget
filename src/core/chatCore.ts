@@ -408,6 +408,16 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     void saveMessages(state.sessionId || '', msgs);
   }
 
+  // The resources text chat sends with each request (via extraContext), for
+  // the voice session to carry: voice has no per-turn request body, so they
+  // go once in the offer and cvz-chat re-reads them every turn.
+  function voiceMcpResources(): string[] | undefined {
+    const raw = config.extraContext?.mcp_resources;
+    if (!Array.isArray(raw)) return undefined;
+    const uris = raw.filter((r): r is string => typeof r === 'string' && r.length > 0);
+    return uris.length > 0 ? uris : undefined;
+  }
+
   async function startVoice(audioElement: HTMLAudioElement | null): Promise<void> {
     if (!voiceSessionFactory) return; // text-only build: no-op
     if (voiceHandle || state.voiceStatus === 'connecting' || state.voiceStatus === 'connected') return;
@@ -422,6 +432,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         sessionId: state.sessionId,
         audioElement,
         tts: state.voiceTtsPref,
+        mcpResources: voiceMcpResources(),
         callbacks: {
           onStatusChange: (status) =>
             setState(status === 'connected' ? { voiceStatus: status } : { voiceStatus: status, voiceStage: 'idle' }),
