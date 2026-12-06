@@ -73,8 +73,30 @@ export function micError(err: unknown): VoiceStartError {
   return new VoiceStartError('unavailable', VOICE_TEXT.unavailable, detail);
 }
 
+const FAILURE_KINDS: readonly string[] = ['rate_limited', 'mic_denied', 'no_mic', 'unavailable'];
+
+/**
+ * Recognise a VoiceStartError by its shape, not `instanceof`: the
+ * `@converzen/chat-widget/voice-session` and `/core` (and `/react`) entries
+ * are separate bundles, each with its own copy of the class. A custom UI that
+ * passes `createVoiceSession` to `/core` gets errors thrown by one copy and
+ * checked against the other - with `instanceof` a 429 from the offer
+ * ("today's usage limit") was shown as "Voice is not available right now".
+ */
+function isVoiceStartError(err: unknown): err is VoiceStartError {
+  if (err instanceof VoiceStartError) return true;
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: unknown; kind?: unknown; userMessage?: unknown };
+  return (
+    e.name === 'VoiceStartError' &&
+    typeof e.kind === 'string' &&
+    FAILURE_KINDS.includes(e.kind) &&
+    typeof e.userMessage === 'string'
+  );
+}
+
 export function toVoiceStartError(err: unknown): VoiceStartError {
-  if (err instanceof VoiceStartError) return err;
+  if (isVoiceStartError(err)) return err;
   return new VoiceStartError(
     'unavailable',
     VOICE_TEXT.unavailable,
