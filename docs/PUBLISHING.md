@@ -3,7 +3,7 @@
 This guide explains how to publish the ConverZen Chat Widget to npm, GitHub, and CDN.
 
 > **Status:** published. `@converzen/chat-widget` is live on the npm registry as of `1.2.0`
-> (`npm view @converzen/chat-widget` - published by the `converzen` npm account). `main`/
+> (`pnpm view @converzen/chat-widget` - published by the `converzen` npm account). `main`/
 > `module`/`browser`/`exports` each resolve to a real build (IIFE for the CDN/script-tag use
 > case, ESM, and a genuine CJS build - `require('@converzen/chat-widget')` used to silently
 > return `{}` because `main`/the `require` condition pointed at the side-effecting IIFE file,
@@ -25,38 +25,38 @@ This guide explains how to publish the ConverZen Chat Widget to npm, GitHub, and
 
 1. **Login to npm**:
    ```bash
-   npm login
+   pnpm login
    ```
 
 2. **Verify package name is available**:
    ```bash
-   npm view @converzen/chat-widget
+   pnpm view @converzen/chat-widget
    ```
    If it returns 404, the name is available.
 
 3. **Update version** (if needed):
    ```bash
-   npm version patch  # 1.0.0 -> 1.0.1
-   npm version minor  # 1.0.0 -> 1.1.0
-   npm version major  # 1.0.0 -> 2.0.0
+   pnpm version patch  # 1.0.0 -> 1.0.1
+   pnpm version minor  # 1.0.0 -> 1.1.0
+   pnpm version major  # 1.0.0 -> 2.0.0
    ```
 
 ### Publishing
 
 1. **Build the package**:
    ```bash
-   npm run build
+   pnpm run build
    ```
 
 2. **Publish to npm**:
    ```bash
-   npm publish --access public
+   pnpm publish --access public
    ```
    (The `--access public` flag is required for scoped packages like `@converzen/...`)
 
 3. **Verify publication**:
    ```bash
-   npm view @converzen/chat-widget
+   pnpm view @converzen/chat-widget
    ```
 
 ### Updating
@@ -65,13 +65,13 @@ For subsequent releases:
 
 ```bash
 # Update version
-npm version patch
+pnpm version patch
 
 # Build
-npm run build
+pnpm run build
 
 # Publish
-npm publish --access public
+pnpm publish --access public
 ```
 
 ### Using npm CDN
@@ -106,8 +106,8 @@ scripts/release.sh 1.3.2          # or patch | minor | major
 git push origin main v1.3.2       # or pass --push to the script
 ```
 
-The script bumps `package.json`/`package-lock.json` and commits `release vX.Y.Z` on `main`, runs
-`npm ci`, `npm run build`, `npm run smoke`, then commits `dist/` on a detached HEAD and tags it.
+The script bumps `package.json` and commits `release vX.Y.Z` on `main`, runs
+`pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run smoke`, then commits `dist/` on a detached HEAD and tags it.
 Check with `git ls-tree -r --name-only v1.3.2 dist` (should list the build) and
 `git branch --contains v1.3.2` (should be empty).
 
@@ -132,7 +132,7 @@ Release tags contain `dist/`, so jsDelivr can serve them straight from GitHub:
 
 1. **Build the widget**:
    ```bash
-   npm run build
+   pnpm run build
    ```
 
 2. **Upload to CDN**:
@@ -178,7 +178,7 @@ Follow [semver](https://semver.org/):
 
 ### Versioning Strategy
 
-- **npm**: Use `npm version` command
+- **npm**: Use `pnpm version` command
 - **GitHub**: `scripts/release.sh` creates `vX.Y.Z` tags with the built `dist/`
 - **CDN**: Organize files by version number
 
@@ -186,13 +186,13 @@ Follow [semver](https://semver.org/):
 
 - [x] Update version in `package.json`
 - [x] Update `README.md` with latest features
-- [x] Run `npm run build` successfully
+- [x] Run `pnpm run build` successfully
 - [ ] Test the built file locally (`test.html`)
 - [x] Verify all configuration options are documented
 - [x] Check that `.npmignore` excludes unnecessary files
-- [x] Ensure `dist/` contains all necessary files (verify with `npm pack --dry-run`)
-- [x] `npm login` (or `pnpm login`) as an account with publish rights on the `@converzen` org
-- [x] `npm publish --access public` (or `pnpm publish --access public`) - a human, deliberately
+- [x] Ensure `dist/` contains all necessary files (verify with `pnpm pack --dry-run`)
+- [x] `pnpm login` as an account with publish rights on the `@converzen` org
+- [x] `pnpm publish --access public` - a human, deliberately
 
 ## Post-Publishing
 
@@ -208,7 +208,7 @@ Follow [semver](https://semver.org/):
 - Use a scoped package: `@converzen/chat-widget`
 
 ### npm: "You do not have permission"
-- Ensure you're logged in: `npm whoami`
+- Ensure you're logged in: `pnpm whoami`
 - For scoped packages, use `--access public`
 
 ### npm/pnpm: `403 Forbidden ... Two-factor authentication or granular access token with bypass 2fa enabled is required`

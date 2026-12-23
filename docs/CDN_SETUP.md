@@ -17,7 +17,7 @@ This guide explains how to set up the ConverZen Chat Widget for CDN distribution
 The widget is already configured to build a CDN-ready file:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 This creates `dist/cvz-widget.js` which can be hosted on any CDN or static file server.
@@ -26,7 +26,7 @@ This creates `dist/cvz-widget.js` which can be hosted on any CDN or static file 
 
 ### Option 1: Your Own CDN/Server
 
-1. Build the widget: `npm run build`
+1. Build the widget: `pnpm run build`
 2. Upload `dist/cvz-widget.js` to your CDN/server
 3. Users include it via:
    ```html

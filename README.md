@@ -105,8 +105,8 @@ For developers who want to customize or contribute:
 ```bash
 git clone git@github.com:converzen/chat-widget.git
 cd chat-widget
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 This produces `dist/cvz-widget.js`, which you can host or copy into your own project like the CDN build.
@@ -640,14 +640,14 @@ cvzWidget.init({
 ### Building
 
 ```bash
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 ### Development Mode
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 This will watch for changes and rebuild automatically.
@@ -656,7 +656,7 @@ This will watch for changes and rebuild automatically.
 
 Open `test.html` in your browser after building to test the widget locally. Update its `chatUrl` and `apiKey` to point at whichever cvz-chat environment you're testing against (`chat.converzen.de` for prod, `chat.converzent.de` for test) - it does not infer this from anything, so a stale value will silently exercise the wrong backend.
 
-`npm run smoke` runs a small Node-based check of `@converzen/chat-widget/core`'s own state-machine wiring (no browser, no real cvz-chat backend needed) - it's not a substitute for exercising `test.html`, just a fast regression check for `createChatCore` itself.
+`pnpm run smoke` runs a small Node-based check of `@converzen/chat-widget/core`'s own state-machine wiring (no browser, no real cvz-chat backend needed) - it's not a substitute for exercising `test.html`, just a fast regression check for `createChatCore` itself.
 
 ### Build tag
 
