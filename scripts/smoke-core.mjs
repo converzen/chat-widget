@@ -1,4 +1,4 @@
-// Minimal smoke test for the built dist/core.mjs (run after `npm run
+// Minimal smoke test for the built dist/core.mjs (run after `pnpm run
 // build`). Not a substitute for exercising test.html in a real browser
 // against a real cvz-chat env (see README's Testing section) - this only
 // validates the store's own wiring (subscribe/getState stability, action
