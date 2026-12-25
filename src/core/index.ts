@@ -9,5 +9,6 @@ export { createChatCore, sanitizeCards, type ChatCoreState, type ChatCoreStore, 
 export type { VoiceStatus, VoiceStage, VoiceServerEvent, VoiceClientMessage, VoiceClientEventName, VoiceMicSettings, VoiceAudioProcessing, VoiceSessionCallbacks, VoiceSessionStartParams, VoiceSessionHandle, VoiceSessionFactory } from '../types';
 export type { WidgetConfig, WidgetStyle, WidgetIcons, TokenResponse, ChatMessage, ChatPersonaIdentifier, ChatCard, AssistantMessageEvent } from '../types';
 export type { CaptchaMount } from '../clientId';
-export type { EndUserAuth } from '../endUserAuth';
+export type { EndUserAuth, EndUserWaitOutcome } from '../endUserAuth';
+export type { EndUserLabels } from '../endUserLabels';
 export { getPositionStyles, getDialogSize, getFrameColor, getButtonColors, DIALOG_MAX_WIDTH, DIALOG_MAX_HEIGHT } from '../styleHelpers';

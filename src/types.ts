@@ -1,3 +1,5 @@
+import type { EndUserLabels } from './endUserLabels';
+
 export interface ChatMessage {
   content: string
   role: 'USER' | 'ASSISTANT' | 'SYSTEM'
@@ -83,7 +85,7 @@ export type VoiceServerEvent =
   | { type: 'status'; stage: 'listening' | 'transcribing' | 'thinking' | 'speaking' }
   | { type: 'input'; text: string; emotion?: unknown }
   | { type: 'response'; text: string; session_id: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string }
   | { type: 'duck'; gain: number }
   | { type: 'unduck' }
   | { type: 'interrupted' }
@@ -253,13 +255,18 @@ export interface WidgetConfig {
   style?: WidgetStyle; // Optional styling customization
   icons?: WidgetIcons; // Optional icon overrides (default: built-in outline icon set)
   enableMarkdown?: boolean; // Optional - enable markdown rendering in messages (default: false). Requires markdown build.
-  // Enables ConverZen's own end-user subscription/credits monetization: a
-  // persistent "Authenticate" control in the header that lets a visitor log
-  // in via emailed magic link, see their vToken balance/renewal, and buy a
-  // plan - independent of this widget's own apiKey/getToken tenant auth.
-  // Default false (no UI, no behavior change) - only turn this on for
-  // accounts that have set up end-user billing plans in the dashboard.
+  // Lets a visitor log in via emailed magic link and use their own token
+  // budget (granted in the dashboard, or bought as a plan): a "Sign in"
+  // control in the header, offered again when the free limit is reached -
+  // in voice calls too. Independent of this widget's own apiKey/getToken
+  // tenant auth. The login is kept per bot. Default false (no UI, no
+  // behavior change).
   endUserLicensing?: boolean;
+  // Texts of the login/balance UI; anything left out stays English.
+  endUserLabels?: Partial<EndUserLabels>;
+  // Language of the login email and of numbers/dates in the balance UI, e.g.
+  // "de" (default: English email, the browser's number format).
+  locale?: string;
   // Pluggable history persistence, for a host app that wants its own
   // backend (e.g. cross-device sync for a logged-in user) instead of the
   // built-in `persistMessages` localStorage default. Either callback takes

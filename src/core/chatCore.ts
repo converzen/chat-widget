@@ -29,14 +29,13 @@ import { getOrCreateClientId, isInvalidClientIdError, refreshClientIdAfterReject
 import { createDefaultHistory } from '../history';
 import { rejectedResponse, toVoiceStartError, VOICE_TEXT } from './voiceErrors';
 import {
-  clearEndUserAuth,
+  createEndUserStore,
   isEndUserAuthValid,
-  loadEndUserAuth,
-  loadPendingCheckout,
-  clearPendingCheckout,
-  saveEndUserAuth,
+  startEndUserLogin,
   waitForEndUserAction,
   type EndUserAuth,
+  type EndUserWaitOutcome,
+  type PendingLogin,
 } from '../endUserAuth';
 
 const DEFAULT_CHAT_API_URL = 'https://chat.converzen.de';
@@ -121,6 +120,11 @@ export interface ChatCoreStore {
   clearHistory(): Promise<void>;
   authenticateEndUser(auth: EndUserAuth): void;
   deauthenticateEndUser(): void;
+  /** Emails a login link to `email` and resolves once it was opened
+   *  ('verified' - the visitor is logged in then) or the wait ended.
+   *  `onLinkSent` fires when the email is on its way. Rejects with a
+   *  message to show if the request itself is refused. */
+  loginEndUser(email: string, onLinkSent?: () => void): Promise<EndUserWaitOutcome['status']>;
   /** Exposed for EndUserAuthModal's getBaseAuth prop - the widget's own
    *  tenant-level auth, independent of any end-user identity. */
   getTenantAuthToken(forceRefresh?: boolean): Promise<{ token: string; type: 'apiKey' | 'bearer' }>;
@@ -169,6 +173,8 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     onPending: (pending) => setState({ captchaPending: pending }),
   };
 
+  const endUserStore = createEndUserStore(config);
+
   let state: ChatCoreState = {
     messages: [],
     sessionId: null,
@@ -180,7 +186,8 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     activeToolCall: null,
     captchaPending: false,
     endUserAuth: (() => {
-      const stored = loadEndUserAuth();
+      if (!config.endUserLicensing) return null;
+      const stored = endUserStore.loadAuth();
       return isEndUserAuthValid(stored) ? stored : null;
     })(),
     showAuthNudge: false,
@@ -305,6 +312,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
    *  in apiKey/demo mode we exchange the API key for a short-lived chat-JWT
    *  via POST /api/chat/get_token (mirrors cvz-admin's getVoiceToken). */
   async function getVoiceAuthToken(): Promise<string> {
+    if (isEndUserAuthValid(state.endUserAuth)) return state.endUserAuth.token;
     if (!config.apiKey && config.getToken) {
       const auth = await getTenantAuthToken();
       return auth.token;
@@ -403,7 +411,12 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         break;
       case 'error': {
         replyInterrupted = false;
-        addSystemMessage(event.message || 'Voice error', { voiceStage: 'idle' });
+        // the limit was reached during the call: say so and offer the login
+        const nudge = event.code === 'rate_limited' && config.endUserLicensing;
+        addSystemMessage(event.message || 'Voice error', {
+          voiceStage: 'idle',
+          ...(nudge ? { showAuthNudge: true } : {}),
+        });
         break;
       }
     }
@@ -427,12 +440,14 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     return uris.length > 0 ? uris : undefined;
   }
 
-  async function startVoice(audioElement: HTMLAudioElement | null): Promise<void> {
+  async function startVoice(audioElement: HTMLAudioElement | null, retried = false): Promise<void> {
     if (!voiceSessionFactory) return; // text-only build: no-op
     if (voiceHandle || state.voiceStatus === 'connecting' || state.voiceStatus === 'connected') return;
     setState({ voiceStatus: 'connecting', voiceStage: 'idle', voiceError: null, voiceMicMuted: false, voiceTts: null });
     replyInterrupted = false;
+    let usedEndUserAuth = false;
     try {
+      usedEndUserAuth = isEndUserAuthValid(state.endUserAuth);
       const token = await getVoiceAuthToken();
       const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
       voiceHandle = await voiceSessionFactory({
@@ -464,6 +479,13 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     } catch (err) {
       voiceHandle = null;
       const failure = toVoiceStartError(err);
+      if (failure.unauthorized && usedEndUserAuth && !retried) {
+        // The visitor's login was rejected (expired, key revoked): go on
+        // without it, like text chat does.
+        deauthenticateEndUser();
+        setState({ voiceStatus: 'idle' });
+        return startVoice(audioElement, true);
+      }
       console.warn('cvzVoiceWidget: voice could not start:', failure.message);
       const failed = { voiceStatus: 'failed' as const, voiceStage: 'idle' as const, voiceError: failure.userMessage };
       if (failure.kind === 'rate_limited' && config.endUserLicensing) {
@@ -915,13 +937,54 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   }
 
   function authenticateEndUser(auth: EndUserAuth): void {
-    saveEndUserAuth(auth);
+    cancelPendingLogin();
+    endUserStore.saveAuth(auth);
+    // A running call keeps the identity it started with. If that one is out
+    // of budget, end it: the next call uses the login.
+    const callIsBlocked = state.showAuthNudge && voiceHandle !== null;
     setState({ endUserAuth: auth, showAuthNudge: false });
+    if (callIsBlocked) stopVoice();
   }
 
   function deauthenticateEndUser(): void {
-    clearEndUserAuth();
-    setState({ endUserAuth: null });
+    endUserStore.clearAuth();
+    setState({ endUserAuth: null, showAuthNudge: false });
+  }
+
+  let pendingLogin: AbortController | null = null;
+
+  function cancelPendingLogin(): void {
+    pendingLogin?.abort();
+    pendingLogin = null;
+    endUserStore.clearPendingLogin();
+  }
+
+  /** Waits for the emailed link to be opened and logs the visitor in. Lives
+   *  in the store, not the login panel, so closing the panel or reloading
+   *  the page doesn't lose the login. */
+  async function awaitLogin(pending: PendingLogin): Promise<EndUserWaitOutcome['status']> {
+    const controller = new AbortController();
+    pendingLogin = controller;
+    const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
+    const outcome = await waitForEndUserAction(baseUrl, pending.pendingId, controller.signal);
+    if (outcome.status === 'aborted') return outcome.status;
+    if (outcome.status === 'verified') {
+      authenticateEndUser({ token: outcome.chat_token, expiresAt: outcome.expires_at, email: pending.email });
+    } else {
+      cancelPendingLogin();
+    }
+    return outcome.status;
+  }
+
+  async function loginEndUser(email: string, onLinkSent?: () => void): Promise<EndUserWaitOutcome['status']> {
+    const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
+    const auth = await getTenantAuthToken();
+    const pendingId = await startEndUserLogin(baseUrl, auth, email, normalizeVoicePersona(), config.locale);
+    cancelPendingLogin(); // only now: a refused request must not end an earlier wait
+    const pending = { pendingId, email, startedAt: Date.now() };
+    endUserStore.savePendingLogin(pending);
+    onLinkSent?.();
+    return awaitLogin(pending);
   }
 
   function setCaptchaContainer(el: HTMLElement | null): void {
@@ -963,16 +1026,22 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   })();
 
   if (config.endUserLicensing) {
-    const pending = loadPendingCheckout();
+    const login = endUserStore.loadPendingLogin();
+    if (login && !state.endUserAuth) void awaitLogin(login);
+
+    const pending = endUserStore.loadPendingCheckout();
     if (pending) {
       const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
       waitForEndUserAction(baseUrl, pending.pendingId).finally(() => {
-        clearPendingCheckout();
+        endUserStore.clearPendingCheckout();
       });
     }
   }
 
   function dispose(): void {
+    // stops waiting, but keeps the stored login for the next page/store
+    pendingLogin?.abort();
+    pendingLogin = null;
     if (voiceHandle) {
       voiceHandle.stop();
       voiceHandle = null;
@@ -1003,10 +1072,11 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     clearHistory,
     authenticateEndUser,
     deauthenticateEndUser,
+    loginEndUser,
     getTenantAuthToken,
     setCaptchaContainer,
     addCards,
-    startVoice,
+    startVoice: (audioElement) => startVoice(audioElement),
     stopVoice,
     setVoiceTts,
     isFinalizingRef,

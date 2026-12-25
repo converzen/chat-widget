@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
-  BaseAuth,
   EndUserAuth,
   EndUserPlanInfo,
   EndUserStatus,
+  EndUserWaitOutcome,
+  PendingCheckout,
   fetchEndUserPlans,
   fetchEndUserStatus,
-  savePendingCheckout,
   startEndUserCheckout,
-  startEndUserLogin,
-  waitForEndUserAction,
 } from './endUserAuth';
+import { EndUserLabels, fillLabel } from './endUserLabels';
 
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
@@ -21,29 +20,35 @@ interface EndUserAuthModalProps {
   onClose: () => void;
   darkMode?: boolean;
   baseUrl: string;
-  /** The widget's existing tenant-level auth (apiKey or getToken bearer) -
-   * needed to start a login for a visitor who has no identity of their own yet. */
-  getBaseAuth: () => Promise<BaseAuth>;
+  labels: EndUserLabels;
+  locale?: string;
   endUserAuth: EndUserAuth | null;
-  onAuthenticated: (auth: EndUserAuth) => void;
+  /** ChatCoreStore.loginEndUser */
+  login: (email: string, onLinkSent?: () => void) => Promise<EndUserWaitOutcome['status']>;
+  onSignOut: () => void;
+  savePendingCheckout: (pending: PendingCheckout) => void;
   /** Prefills the email step for a visitor who has logged in before on this
    * browser but whose token has since expired/been cleared. */
   initialEmail?: string;
 }
 
-function formatPrice(cents: number, currency: string): string {
+function formatPrice(cents: number, currency: string, locale?: string): string {
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
+    return new Intl.NumberFormat(locale, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
   }
 }
 
-function formatRenewal(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function formatRenewal(unixSeconds: number, locale?: string): string {
+  return new Date(unixSeconds * 1000).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth, endUserAuth, onAuthenticated, initialEmail }: EndUserAuthModalProps) => {
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, locale, endUserAuth, login, onSignOut, savePendingCheckout, initialEmail }: EndUserAuthModalProps) => {
   const [view, setView] = useState<View>('email');
   const [email, setEmail] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -53,22 +58,34 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
   const [buyingPlanId, setBuyingPlanId] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  // Re-initialize whenever the modal opens - authenticated visitors land on
-  // their status, everyone else starts at the email step.
+  const token = endUserAuth?.token;
+
+  // Whenever the modal opens, or the login completes while it is open (also
+  // one picked up again after a reload): logged-in visitors see their
+  // balance, everyone else starts at the email step.
   useEffect(() => {
     if (!open) return;
     setErrorMessage(null);
-    if (endUserAuth) {
-      setEmail(endUserAuth.email);
-      setView('status');
-      fetchEndUserStatus(baseUrl, endUserAuth.token)
-        .then(setStatus)
-        .catch((e) => setErrorMessage(e instanceof Error ? e.message : String(e)));
-    } else {
+    if (!endUserAuth || !token) {
       setEmail(initialEmail ?? '');
-      setView('email');
+      setView((v) => (v === 'waiting' ? v : 'email'));
+      return;
     }
-  }, [open]);
+    let stale = false;
+    setEmail(endUserAuth.email);
+    setView('status');
+    setStatus(null);
+    fetchEndUserStatus(baseUrl, token)
+      .then((s) => !stale && setStatus(s))
+      .catch((e) => !stale && setErrorMessage(errorText(e)));
+    // Without plans on sale there is nothing to buy, so no button for it.
+    fetchEndUserPlans(baseUrl, { token, type: 'bearer' })
+      .then((p) => !stale && setPlans(p))
+      .catch(() => !stale && setPlans([]));
+    return () => {
+      stale = true;
+    };
+  }, [open, token]);
 
   // Drives the resend-cooldown countdown display.
   useEffect(() => {
@@ -84,57 +101,30 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
   const runLogin = async () => {
     const trimmed = email.trim();
     if (!trimmed || !trimmed.includes('@')) {
-      setErrorMessage('Enter a valid email address.');
+      setErrorMessage(labels.invalidEmail);
       return;
     }
     setErrorMessage(null);
-    setView('waiting');
     try {
-      const baseAuth = await getBaseAuth();
-      const pendingId = await startEndUserLogin(baseUrl, baseAuth, trimmed);
-      setCooldownUntil(Date.now() + RESEND_COOLDOWN_MS);
-      const outcome = await waitForEndUserAction(baseUrl, pendingId);
-      if (outcome.status === 'verified') {
-        const auth: EndUserAuth = { token: outcome.chat_token, expiresAt: outcome.expires_at, email: trimmed };
-        onAuthenticated(auth);
-        try {
-          const freshStatus = await fetchEndUserStatus(baseUrl, auth.token);
-          setStatus(freshStatus);
-          const hasAccess = freshStatus.total_vtokens_remaining > 0 || freshStatus.subscription_status === 'active';
-          if (hasAccess) {
-            setView('status');
-          } else {
-            const availablePlans = await fetchEndUserPlans(baseUrl, { token: auth.token, type: 'bearer' });
-            setPlans(availablePlans);
-            setView('plans');
-          }
-        } catch {
-          // Logged in either way - a status/plans hiccup shouldn't strand
-          // the visitor on the waiting screen.
-          setView('status');
-        }
-      } else if (outcome.status === 'timed_out') {
-        setErrorMessage("That link expired before it was clicked. You can send a new one below.");
+      const outcome = await login(trimmed, () => {
+        setNow(Date.now());
+        setCooldownUntil(Date.now() + RESEND_COOLDOWN_MS);
+        setView('waiting');
+      });
+      if (outcome === 'verified') {
+        // Usually the effect above already did this; not when the same
+        // address logged in again from the email step.
+        setView('status');
+      } else if (outcome === 'timed_out') {
+        setErrorMessage(labels.linkExpired);
         setView('email');
-      } else {
-        setErrorMessage('Something went wrong confirming your login. Please try again.');
+      } else if (outcome !== 'aborted') {
+        setErrorMessage(labels.loginFailed);
         setView('email');
       }
     } catch (e) {
-      setErrorMessage(e instanceof Error ? e.message : String(e));
+      setErrorMessage(errorText(e));
       setView('email');
-    }
-  };
-
-  const switchToPlans = async () => {
-    if (!endUserAuth) return;
-    setErrorMessage(null);
-    try {
-      const availablePlans = await fetchEndUserPlans(baseUrl, { token: endUserAuth.token, type: 'bearer' });
-      setPlans(availablePlans);
-      setView('plans');
-    } catch (e) {
-      setErrorMessage(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -148,7 +138,7 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
       savePendingCheckout({ pendingId, planId: plan.id });
       window.location.href = checkoutUrl;
     } catch (e) {
-      setErrorMessage(e instanceof Error ? e.message : String(e));
+      setErrorMessage(errorText(e));
       setBuyingPlanId(null);
     }
   };
@@ -165,11 +155,11 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
     <div className="cvz-absolute cvz-inset-0 cvz-z-20 cvz-flex cvz-flex-col">
       <div className={`cvz-flex-1 cvz-overflow-y-auto cvz-p-5 cvz-flex cvz-flex-col cvz-gap-4 ${panelClass}`}>
         <div className="cvz-flex cvz-justify-between cvz-items-start">
-          <h3 className={`cvz-font-bold cvz-text-lg ${textClass}`}>Account</h3>
+          <h3 className={`cvz-font-bold cvz-text-lg ${textClass}`}>{labels.account}</h3>
           <button
             onClick={onClose}
             className={`cvz-p-1 cvz-rounded-md ${darkMode ? 'cvz-text-gray-400 hover:cvz-text-white' : 'cvz-text-gray-400 hover:cvz-text-gray-700'}`}
-            title="Close"
+            title={labels.close}
           >
             ✕
           </button>
@@ -182,14 +172,13 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
         {view === 'email' && (
           <div className="cvz-flex cvz-flex-col cvz-gap-3">
             <p className={`cvz-text-sm ${subTextClass}`}>
-              Enter your email and we'll send you a login link - use it to access a plan you've already
-              bought, or to start a new one.
+              {labels.emailIntro}
             </p>
             <input
               type="email"
               value={email}
               onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
-              placeholder="you@example.com"
+              placeholder={labels.emailPlaceholder}
               className={`cvz-border cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm ${inputClass}`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') runLogin();
@@ -200,40 +189,49 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
               disabled={cooldownRemainingSecs > 0}
               className={`cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
             >
-              {cooldownRemainingSecs > 0 ? `Wait ${cooldownRemainingSecs}s to resend` : 'Send login link'}
+              {cooldownRemainingSecs > 0 ? fillLabel(labels.resendWait, { seconds: cooldownRemainingSecs }) : labels.sendLink}
             </button>
           </div>
         )}
 
         {view === 'waiting' && (
           <div className="cvz-flex cvz-flex-col cvz-gap-2 cvz-items-center cvz-py-6 cvz-text-center">
-            <p className={`cvz-text-sm ${textClass}`}>Check your email</p>
+            <p className={`cvz-text-sm ${textClass}`}>{labels.checkEmail}</p>
             <p className={`cvz-text-xs ${subTextClass}`}>
-              We sent a login link to {email}. Click it to continue - this can stay open while you do.
+              {fillLabel(labels.linkSent, { email: email.trim() })}
             </p>
+            <button
+              onClick={() => setView('email')}
+              className={`cvz-text-xs cvz-underline ${subTextClass}`}
+            >
+              {labels.back}
+            </button>
           </div>
         )}
 
         {view === 'status' && (
           <div className="cvz-flex cvz-flex-col cvz-gap-3">
-            <p className={`cvz-text-sm ${textClass}`}>Signed in as {endUserAuth?.email}</p>
+            <p className={`cvz-text-sm ${textClass}`}>{fillLabel(labels.signedInAs, { email: endUserAuth?.email ?? '' })}</p>
             {status ? (
               <div className={`cvz-rounded-lg cvz-border cvz-p-3 cvz-text-sm cvz-flex cvz-flex-col cvz-gap-1 ${darkMode ? 'cvz-border-gray-600' : 'cvz-border-gray-200'} ${textClass}`}>
-                <span>{Math.floor(status.total_vtokens_remaining).toLocaleString()} tokens left</span>
-                {status.plan_name && <span className={subTextClass}>Plan: {status.plan_name}</span>}
+                <span>{fillLabel(labels.tokensLeft, { tokens: Math.floor(status.total_vtokens_remaining).toLocaleString(locale) })}</span>
+                {status.plan_name && <span className={subTextClass}>{fillLabel(labels.plan, { plan: status.plan_name })}</span>}
                 {status.current_period_end && (
-                  <span className={subTextClass}>Renews {formatRenewal(status.current_period_end)}</span>
+                  <span className={subTextClass}>{fillLabel(labels.renews, { date: formatRenewal(status.current_period_end, locale) })}</span>
                 )}
+                {status.total_vtokens_remaining <= 0 && <span className={subTextClass}>{labels.noBalance}</span>}
               </div>
             ) : (
-              <p className={`cvz-text-sm ${subTextClass}`}>Loading your balance...</p>
+              !errorMessage && <p className={`cvz-text-sm ${subTextClass}`}>{labels.loadingBalance}</p>
             )}
-            <button
-              onClick={switchToPlans}
-              className={`cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
-            >
-              Buy more
-            </button>
+            {plans.length > 0 && (
+              <button
+                onClick={() => setView('plans')}
+                className={`cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
+              >
+                {labels.buyMore}
+              </button>
+            )}
             <button
               onClick={() => {
                 setView('email');
@@ -241,14 +239,22 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
               }}
               className={`cvz-text-xs cvz-underline cvz-self-start ${subTextClass}`}
             >
-              Use a different email
+              {labels.differentEmail}
+            </button>
+            <button
+              onClick={() => {
+                onSignOut();
+                onClose();
+              }}
+              className={`cvz-text-xs cvz-underline cvz-self-start ${subTextClass}`}
+            >
+              {labels.signOut}
             </button>
           </div>
         )}
 
         {view === 'plans' && (
           <div className="cvz-flex cvz-flex-col cvz-gap-3">
-            {plans.length === 0 && <p className={`cvz-text-sm ${subTextClass}`}>No plans are available right now.</p>}
             {plans.map((plan) => (
               <div
                 key={plan.id}
@@ -257,8 +263,11 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
                 <div>
                   <p className={`cvz-text-sm cvz-font-medium ${textClass}`}>{plan.name}</p>
                   <p className={`cvz-text-xs ${subTextClass}`}>
-                    {formatPrice(plan.price_cents, plan.currency)}
-                    {plan.kind === 'subscription' ? ' / period' : ''} · {plan.included_vtokens.toLocaleString()} tokens
+                    {plan.kind === 'subscription'
+                      ? fillLabel(labels.perPeriod, { price: formatPrice(plan.price_cents, plan.currency, locale) })
+                      : formatPrice(plan.price_cents, plan.currency, locale)}
+                    {' · '}
+                    {fillLabel(labels.planTokens, { tokens: plan.included_vtokens.toLocaleString(locale) })}
                   </p>
                 </div>
                 <button
@@ -266,7 +275,7 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
                   disabled={buyingPlanId === plan.id}
                   className={`cvz-rounded-lg cvz-px-3 cvz-py-1.5 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
                 >
-                  {buyingPlanId === plan.id ? 'Redirecting...' : 'Buy'}
+                  {buyingPlanId === plan.id ? labels.redirecting : labels.buy}
                 </button>
               </div>
             ))}
@@ -275,7 +284,7 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, getBaseAuth
                 onClick={() => setView('status')}
                 className={`cvz-text-xs cvz-underline cvz-self-start ${subTextClass}`}
               >
-                Back
+                {labels.back}
               </button>
             )}
           </div>

@@ -13,7 +13,8 @@ import { createElement } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, RefObject } from 'preact';
 import { WidgetConfig, WidgetIcons, ChatMessage, ChatCard } from './types';
-import { isEndUserAuthValid, loadLastKnownEmail } from './endUserAuth';
+import { createEndUserStore, isEndUserAuthValid, loadLastKnownEmail } from './endUserAuth';
+import { fillLabel, resolveEndUserLabels } from './endUserLabels';
 import { EndUserAuthModal } from './EndUserAuthModal';
 import type { ChatCoreAdapterResult } from './useChatCoreAdapter';
 import { getPositionStyles, getDialogSize, getFrameColor, getButtonColors } from './styleHelpers';
@@ -507,6 +508,7 @@ export interface ChatShellProps {
 export const ChatShell = ({ config, core, headerAccessory, inputAccessory, footer }: ChatShellProps) => {
   const [inputValue, setInputValue] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const authLabels = resolveEndUserLabels(config.endUserLabels);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -583,9 +585,9 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, foote
                     ? 'cvz-text-gray-200 hover:cvz-bg-gray-700/50'
                     : 'cvz-text-white hover:cvz-bg-blue-600/50'
                 }`}
-                title={core.endUserAuth ? `Signed in as ${core.endUserAuth.email}` : 'Authenticate'}
+                title={core.endUserAuth ? fillLabel(authLabels.signedInAs, { email: core.endUserAuth.email }) : authLabels.signIn}
               >
-                {core.endUserAuth ? 'Account' : 'Authenticate'}
+                {core.endUserAuth ? authLabels.account : authLabels.signIn}
               </button>
             ) : undefined
           }
@@ -617,16 +619,16 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, foote
           interruptedLabel={config.voiceInterruptedLabel}
         />
 
-        {core.showAuthNudge && !isEndUserAuthValid(core.endUserAuth) && (
+        {core.showAuthNudge && (
           <div className={`cvz-px-4 cvz-py-2 cvz-text-xs cvz-flex cvz-items-center cvz-justify-between cvz-gap-2 ${
             config.darkMode ? 'cvz-bg-amber-900/40 cvz-text-amber-200' : 'cvz-bg-amber-50 cvz-text-amber-800'
           }`}>
-            <span>You've reached the free limit - authenticate to keep chatting.</span>
+            <span>{isEndUserAuthValid(core.endUserAuth) ? authLabels.balanceUsedUp : authLabels.limitReached}</span>
             <button
               onClick={() => setShowAuthModal(true)}
               className="cvz-underline cvz-font-medium cvz-shrink-0"
             >
-              Authenticate
+              {isEndUserAuthValid(core.endUserAuth) ? authLabels.account : authLabels.signIn}
             </button>
           </div>
         )}
@@ -650,9 +652,12 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, foote
             onClose={() => setShowAuthModal(false)}
             darkMode={config.darkMode}
             baseUrl={config.chatUrl || DEFAULT_CHAT_API_URL}
-            getBaseAuth={() => core.getTenantAuthToken()}
+            labels={authLabels}
+            locale={config.locale}
             endUserAuth={core.endUserAuth}
-            onAuthenticated={core.authenticateEndUser}
+            login={core.loginEndUser}
+            onSignOut={core.deauthenticateEndUser}
+            savePendingCheckout={(pending) => createEndUserStore(config).savePendingCheckout(pending)}
             initialEmail={loadLastKnownEmail() ?? undefined}
           />
         )}

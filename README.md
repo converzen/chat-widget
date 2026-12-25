@@ -347,16 +347,20 @@ Why: a session is permanently bound to whichever persona/version created it, so 
 
 ### End-user licensing (magic-link auth & credits)
 
-`endUserLicensing: true` enables ConverZen's own end-user subscription/credits monetization: a persistent "Authenticate" control appears in the widget header that lets a visitor log in via an emailed magic link, see their vToken balance and renewal date, and buy a plan - all independent of the widget's own tenant-level `apiKey`/`getToken` auth.
+`endUserLicensing: true` lets a visitor use their own token budget instead of the free limit. A "Sign in" control appears in the widget header; the visitor enters an email address, opens the emailed link, and from then on chat and voice use their balance. The login is offered again when the free limit is reached, in a voice call too. It is independent of the widget's own `apiKey`/`getToken` auth.
 
 ```javascript
 cvzWidget.init({
   // ...
-  endUserLicensing: true, // only for accounts with end-user billing plans set up in the dashboard
+  endUserLicensing: true,
+  locale: "de", // language of the login email, number and date format
+  endUserLabels: { signIn: "Anmelden", account: "Konto" /* ... */ },
 });
 ```
 
-Default `false` - no UI, no behavior change. Only turn this on for accounts that have configured end-user billing plans in the ConverZen dashboard; the identity and purchase flow (email, magic-link verification, checkout) is handled entirely by the widget's built-in UI, with its own `localStorage`-persisted session - there's nothing else to wire up on your end.
+Budgets are granted by hand in the ConverZen dashboard (End Users), or bought as a plan if the account sells any; without plans on sale no purchase button is shown. The login is kept in `localStorage`, separately per bot (`publicId`, `persona`, `historyKey`). All texts can be replaced with `endUserLabels` (type `EndUserLabels`, exported from `/core`). Default `false` - no UI, no behavior change.
+
+The server needs `end_user.magic_link_confirm_base_url` set to a page that confirms the link (`POST /api/chat/end_user/confirm`) and working SMTP settings.
 
 ### Styling Customization
 
@@ -437,7 +441,9 @@ Restyles the header, message bubbles, input, and Markdown content for a dark bac
 | `onUserMessage` | `(e: {question: string, sessionId: string \| null}) => void` | No | - | Called after the visitor sends a message - see [Reacting to messages, link cards](#reacting-to-messages-link-cards) |
 | `onAssistantMessage` | `(e: AssistantMessageEvent) => ChatCard[] \| void \| Promise<ChatCard[] \| void>` | No | - | Called once per completed answer; may return cards to show below it - see [Reacting to messages, link cards](#reacting-to-messages-link-cards) |
 | `sponsoredLabel` | `string` | No | `'Anzeige'` | Label on every sponsored card |
-| `endUserLicensing` | `boolean` | No | `false` | Enable end-user magic-link auth and credits/subscription purchase - see [End-user licensing](#end-user-licensing-magic-link-auth--credits) |
+| `endUserLicensing` | `boolean` | No | `false` | Let visitors log in by email and use their own token budget - see [End-user licensing](#end-user-licensing-magic-link-auth--credits) |
+| `endUserLabels` | `Partial<EndUserLabels>` | No | English | Texts of the login and balance UI |
+| `locale` | `string` | No | - | Language of the login email and number/date format in the balance UI, e.g. `"de"` |
 
 *Either `apiKey` or `getToken` must be provided.
 

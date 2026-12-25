@@ -54,9 +54,14 @@ globalThis.RTCPeerConnection = class {
   close() {}
 };
 let offerStatus = 200;
-globalThis.fetch = async (url) =>
+let bearer = [];
+let rejectToken = null; // a token the server answers with 401
+globalThis.fetch = async (url, init) =>
   String(url).includes('/offer')
-    ? new Response(JSON.stringify({ sdp: 'answer' }), { status: offerStatus })
+    ? (bearer.push(init.headers.Authorization),
+      new Response(JSON.stringify({ sdp: 'answer' }), {
+        status: init.headers.Authorization === `Bearer ${rejectToken}` ? 401 : offerStatus,
+      }))
     : new Response(JSON.stringify({ token: 't', client_id: 'c' }), { status: 200 });
 
 const names = () => channel.sent.map((m) => m.event);
@@ -135,6 +140,28 @@ const start = async (config = {}) => {
   offerStatus = 503;
   const core = await start();
   assert(core.getState().voiceStatus === 'failed' && locks.length === 0, 'a refused call takes no wake lock');
+  core.dispose();
+}
+
+{
+  offerStatus = 200;
+  const login = (token) => ({ token, expiresAt: Math.floor(Date.now() / 1000) + 86400, email: 'me@example.com' });
+  const core = await start({ endUserLicensing: true });
+  channel.onmessage({ data: JSON.stringify({ type: 'error', message: 'flagged' }) });
+  assert(!core.getState().showAuthNudge, 'limit: other errors offer no login');
+  channel.onmessage({ data: JSON.stringify({ type: 'error', message: 'Limit!', code: 'rate_limited' }) });
+  assert(core.getState().showAuthNudge && core.getState().messages.at(-1).content === 'Limit!', 'limit: reached during a call, message shown and login offered');
+  core.authenticateEndUser(login('eu'));
+  assert(core.getState().voiceStatus === 'stopped' && !core.getState().showAuthNudge, 'limit: logging in ends the blocked call');
+  bearer = [];
+  await core.startVoice(null);
+  assert(bearer.join() === 'Bearer eu', 'login: the next call uses it');
+  core.stopVoice();
+
+  bearer = [];
+  rejectToken = 'eu';
+  await core.startVoice(null);
+  assert(bearer.join() === 'Bearer eu,Bearer t' && core.getState().endUserAuth === null && core.getState().voiceStatus !== 'failed', 'login: a rejected one is dropped and the call starts without it');
   core.dispose();
 }
 

@@ -5,9 +5,16 @@
 // widget skip straight to using the visitor's purchased balance instead of
 // the free-tier rate limit.
 
-const AUTH_STORAGE_KEY = 'cvz_end_user_auth_v1';
+import type { ChatPersonaIdentifier, WidgetConfig } from './types';
+
+const AUTH_STORAGE_KEY = 'cvz_end_user_auth_v2';
 const LAST_EMAIL_STORAGE_KEY = 'cvz_end_user_last_email';
-const PENDING_CHECKOUT_STORAGE_KEY = 'cvz_end_user_pending_checkout_v1';
+const PENDING_CHECKOUT_STORAGE_KEY = 'cvz_end_user_pending_checkout_v2';
+const PENDING_LOGIN_STORAGE_KEY = 'cvz_end_user_pending_login_v1';
+
+// How long a login link or checkout is waited for, matching the server's own
+// limit for one wait request.
+const WAIT_LIMIT_MS = 30 * 60 * 1000;
 
 // A magic-link-issued chat JWT is meant to last weeks (see cvz-chat's
 // end_user.chat_token_ttl_secs) - treat anything expiring within the next
@@ -46,11 +53,21 @@ export type EndUserWaitOutcome =
   | { status: 'verified'; chat_token: string; expires_at: number }
   | { status: 'subscribed'; plan_id: number }
   | { status: 'timed_out' }
+  | { status: 'aborted' }
   | { status: 'error' };
 
 export interface PendingCheckout {
   pendingId: string;
   planId: number;
+}
+
+/** A login whose emailed link hasn't been opened yet - kept so a page that
+ *  was reloaded meanwhile still picks up the login. */
+export interface PendingLogin {
+  pendingId: string;
+  email: string;
+  /** Date.now() */
+  startedAt: number;
 }
 
 export interface BaseAuth {
@@ -82,60 +99,78 @@ function clearStorage(key: string): void {
   }
 }
 
-export function loadEndUserAuth(): EndUserAuth | null {
-  const raw = readStorage(AUTH_STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<EndUserAuth>;
-    if (typeof parsed.token === 'string' && typeof parsed.expiresAt === 'number' && typeof parsed.email === 'string') {
-      return parsed as EndUserAuth;
-    }
-  } catch {
-    // corrupted value - treat as absent
-  }
-  return null;
-}
-
 export function isEndUserAuthValid(auth: EndUserAuth | null): auth is EndUserAuth {
   if (!auth) return false;
   return auth.expiresAt - EXPIRY_SKEW_SECS > Date.now() / 1000;
 }
 
-export function saveEndUserAuth(auth: EndUserAuth): void {
-  writeStorage(AUTH_STORAGE_KEY, JSON.stringify(auth));
-  writeStorage(LAST_EMAIL_STORAGE_KEY, auth.email);
-}
-
-/** Drops the token but keeps the last-known email so re-authenticating (or
- * an expired session's next login prompt) doesn't make the visitor retype it. */
-export function clearEndUserAuth(): void {
-  clearStorage(AUTH_STORAGE_KEY);
-}
-
-export function loadLastKnownEmail(): string | null {
-  return readStorage(LAST_EMAIL_STORAGE_KEY);
-}
-
-export function savePendingCheckout(pending: PendingCheckout): void {
-  writeStorage(PENDING_CHECKOUT_STORAGE_KEY, JSON.stringify(pending));
-}
-
-export function loadPendingCheckout(): PendingCheckout | null {
-  const raw = readStorage(PENDING_CHECKOUT_STORAGE_KEY);
+function parse<T>(raw: string | null, isValid: (value: Partial<T>) => boolean): T | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<PendingCheckout>;
-    if (typeof parsed.pendingId === 'string' && typeof parsed.planId === 'number') {
-      return parsed as PendingCheckout;
-    }
+    const value = JSON.parse(raw) as Partial<T> | null;
+    if (value && isValid(value)) return value as T;
   } catch {
     // corrupted value - treat as absent
   }
   return null;
 }
 
-export function clearPendingCheckout(): void {
-  clearStorage(PENDING_CHECKOUT_STORAGE_KEY);
+/** A login token belongs to one bot, so several bots on the same site (each
+ *  with its own `publicId`/`persona`/`historyKey`) must not share it. */
+export interface EndUserStore {
+  loadAuth(): EndUserAuth | null;
+  saveAuth(auth: EndUserAuth): void;
+  clearAuth(): void;
+  loadPendingLogin(): PendingLogin | null;
+  savePendingLogin(pending: PendingLogin): void;
+  clearPendingLogin(): void;
+  loadPendingCheckout(): PendingCheckout | null;
+  savePendingCheckout(pending: PendingCheckout): void;
+  clearPendingCheckout(): void;
+}
+
+export function createEndUserStore(
+  config: Pick<WidgetConfig, 'publicId' | 'persona' | 'historyKey'>,
+): EndUserStore {
+  const scope = JSON.stringify([config.publicId ?? null, config.persona ?? null, config.historyKey ?? null]);
+  const authKey = `${AUTH_STORAGE_KEY}:${scope}`;
+  const loginKey = `${PENDING_LOGIN_STORAGE_KEY}:${scope}`;
+  const checkoutKey = `${PENDING_CHECKOUT_STORAGE_KEY}:${scope}`;
+  return {
+    loadAuth: () =>
+      parse<EndUserAuth>(
+        readStorage(authKey),
+        (a) => typeof a.token === 'string' && typeof a.expiresAt === 'number' && typeof a.email === 'string',
+      ),
+    saveAuth(auth) {
+      writeStorage(authKey, JSON.stringify(auth));
+      writeStorage(LAST_EMAIL_STORAGE_KEY, auth.email);
+    },
+    // Keeps the last-known email, so logging in again doesn't mean retyping it.
+    clearAuth: () => clearStorage(authKey),
+    loadPendingLogin: () =>
+      parse<PendingLogin>(
+        readStorage(loginKey),
+        (l) =>
+          typeof l.pendingId === 'string' &&
+          typeof l.email === 'string' &&
+          typeof l.startedAt === 'number' &&
+          Date.now() - l.startedAt < WAIT_LIMIT_MS,
+      ),
+    savePendingLogin: (pending) => writeStorage(loginKey, JSON.stringify(pending)),
+    clearPendingLogin: () => clearStorage(loginKey),
+    loadPendingCheckout: () =>
+      parse<PendingCheckout>(
+        readStorage(checkoutKey),
+        (c) => typeof c.pendingId === 'string' && typeof c.planId === 'number',
+      ),
+    savePendingCheckout: (pending) => writeStorage(checkoutKey, JSON.stringify(pending)),
+    clearPendingCheckout: () => clearStorage(checkoutKey),
+  };
+}
+
+export function loadLastKnownEmail(): string | null {
+  return readStorage(LAST_EMAIL_STORAGE_KEY);
 }
 
 function authHeader(auth: BaseAuth): Record<string, string> {
@@ -157,11 +192,17 @@ async function readErrorMessage(res: Response): Promise<string> {
  * tenant-level auth (apiKey or getToken bearer), since the visitor has no
  * identity of their own yet. Throws with a user-presentable message on
  * failure (e.g. the 60s resend cooldown's 409). */
-export async function startEndUserLogin(baseUrl: string, auth: BaseAuth, email: string): Promise<string> {
+export async function startEndUserLogin(
+  baseUrl: string,
+  auth: BaseAuth,
+  email: string,
+  persona?: ChatPersonaIdentifier | null,
+  language?: string,
+): Promise<string> {
   const res = await fetch(`${baseUrl}/api/chat/end_user/start_login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader(auth) },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, persona: persona ?? undefined, language }),
   });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res));
@@ -171,17 +212,24 @@ export async function startEndUserLogin(baseUrl: string, auth: BaseAuth, email: 
 }
 
 /** Resolves once `pendingId` completes (magic-link click, or a checkout) or
- * times out - the backend sends exactly one event then closes the stream. */
-export function waitForEndUserAction(baseUrl: string, pendingId: string): Promise<EndUserWaitOutcome> {
+ * times out - the backend sends exactly one event then closes the stream.
+ * A dropped connection is normal here (a phone suspends the page while its
+ * owner is in the mail app): EventSource reconnects by itself and the server
+ * answers from its durable record. Only a refused request ends the wait. */
+export function waitForEndUserAction(
+  baseUrl: string,
+  pendingId: string,
+  signal?: AbortSignal,
+): Promise<EndUserWaitOutcome> {
   return new Promise((resolve) => {
     const source = new EventSource(`${baseUrl}/api/chat/end_user/wait/${encodeURIComponent(pendingId)}`);
-    let settled = false;
     const finish = (outcome: EndUserWaitOutcome) => {
-      if (settled) return;
-      settled = true;
+      clearTimeout(limit);
       source.close();
-      resolve(outcome);
+      resolve(outcome); // later calls are no-ops
     };
+    const limit = setTimeout(() => finish({ status: 'timed_out' }), WAIT_LIMIT_MS);
+    signal?.addEventListener('abort', () => finish({ status: 'aborted' }));
     source.onmessage = (event) => {
       try {
         finish(JSON.parse(event.data) as EndUserWaitOutcome);
@@ -190,12 +238,7 @@ export function waitForEndUserAction(baseUrl: string, pendingId: string): Promis
       }
     };
     source.onerror = () => {
-      // A dropped connection isn't itself a timeout or a failure - the
-      // action may already be durably resolved server-side. Treat it the
-      // same as a timeout: the caller can re-open `wait` with the same
-      // pending_id later (it checks the durable row first) rather than
-      // getting stuck with no signal at all.
-      finish({ status: 'timed_out' });
+      if (source.readyState === EventSource.CLOSED) finish({ status: 'error' });
     };
   });
 }

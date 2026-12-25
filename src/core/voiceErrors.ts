@@ -25,6 +25,8 @@ export class VoiceStartError extends Error {
     readonly kind: VoiceFailureKind,
     readonly userMessage: string,
     detail?: string,
+    /** The token was rejected (401/403) - a different one may work. */
+    readonly unauthorized = false,
   ) {
     super(detail ?? userMessage);
     this.name = 'VoiceStartError';
@@ -58,7 +60,8 @@ export async function rejectedResponse(resp: Response, what: string): Promise<Vo
   if (resp.status === 429) {
     return new VoiceStartError('rate_limited', body.slice(0, 500) || VOICE_TEXT.rate_limited, detail);
   }
-  return new VoiceStartError('unavailable', VOICE_TEXT.unavailable, detail);
+  const unauthorized = resp.status === 401 || resp.status === 403;
+  return new VoiceStartError('unavailable', VOICE_TEXT.unavailable, detail, unauthorized);
 }
 
 /** The error for a failed getUserMedia. */

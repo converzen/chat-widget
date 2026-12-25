@@ -243,5 +243,60 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 }
 globalThis.fetch = realFetch;
 
+// --- end-user login (endUserLicensing) ---
+{
+  const realFetch = globalThis.fetch;
+  const sources = [];
+  globalThis.EventSource = class {
+    static CLOSED = 2;
+    readyState = 0;
+    constructor(url) { this.url = url; sources.push(this); }
+    close() { this.readyState = 2; }
+  };
+  let loginBody = null;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/start_login')) {
+      loginBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({ pending_id: 'p1' }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  };
+  const base = { chatUrl: 'http://chat.test', getToken: async () => 'tenant', persistMessages: false, endUserLicensing: true, locale: 'de' };
+  const make = (historyKey) => createChatCore({ ...base, historyKey });
+  const verified = JSON.stringify({ status: 'verified', chat_token: 'eu-token', expires_at: Math.floor(Date.now() / 1000) + 86400 });
+  const tick = () => new Promise((r) => setTimeout(r, 20));
+
+  const botA = make('a');
+  let sent = false;
+  void botA.loginEndUser('me@example.com', () => { sent = true; });
+  await tick();
+  assert(sent && loginBody.email === 'me@example.com' && loginBody.language === 'de', 'login: link requested, with the language');
+  sources[0].onerror(); // phone suspended the page; EventSource reconnects by itself
+  await tick();
+  assert(sources[0].readyState !== 2 && botA.getState().endUserAuth === null, 'login: a dropped connection does not end the wait');
+
+  botA.dispose(); // page reloaded before the link was opened
+  const reloaded = make('a');
+  await tick();
+  assert(sources.length === 2, 'login: a reloaded page keeps waiting for the link');
+  sources[1].onmessage({ data: verified });
+  await tick();
+  assert(reloaded.getState().endUserAuth?.token === 'eu-token', 'login: completed after the reload');
+
+  assert(make('a').getState().endUserAuth?.token === 'eu-token', 'login: remembered for this bot');
+  assert(make('b').getState().endUserAuth === null, 'login: not used for another bot');
+  assert(createChatCore({ ...base, historyKey: 'a', endUserLicensing: false }).getState().endUserAuth === null, 'login: ignored when the feature is off');
+  reloaded.deauthenticateEndUser();
+  assert(make('a').getState().endUserAuth === null, 'login: signing out forgets it');
+
+  const refused = make('c');
+  const waiting = refused.loginEndUser('me@example.com');
+  await tick();
+  sources.at(-1).readyState = 2;
+  sources.at(-1).onerror();
+  assert((await waiting) === 'error', 'login: a refused wait request ends it');
+  globalThis.fetch = realFetch;
+}
+
 console.log(failures === 0 ? '\nAll smoke checks passed.' : `\n${failures} smoke check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);
