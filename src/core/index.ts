@@ -6,7 +6,7 @@
  */
 
 export { createChatCore, sanitizeCards, type ChatCoreState, type ChatCoreStore, type ChatCoreOptions } from './chatCore';
-export type { VoiceStatus, VoiceStage, VoiceServerEvent, VoiceClientMessage, VoiceClientEventName, VoiceMicSettings, VoiceAudioProcessing, VoiceSessionCallbacks, VoiceSessionStartParams, VoiceSessionHandle, VoiceSessionFactory } from '../types';
+export type { VoiceStatus, VoiceStage, VoiceServerEvent, VoiceClientMessage, VoiceClientEventName, VoiceMicSettings, VoiceAudioProcessing, VoiceConsent, VoiceSessionCallbacks, VoiceSessionStartParams, VoiceSessionHandle, VoiceSessionFactory } from '../types';
 export type { WidgetConfig, WidgetStyle, WidgetIcons, TokenResponse, ChatMessage, ChatPersonaIdentifier, ChatCard, AssistantMessageEvent } from '../types';
 export type { CaptchaMount } from '../clientId';
 export type { EndUserAuth, EndUserWaitOutcome } from '../endUserAuth';

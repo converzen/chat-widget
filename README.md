@@ -595,6 +595,28 @@ const chat = useChatCore(config, VOICE);
 
 With `/core`, pass the same option: `createChatCore(config, { voiceSessionFactory: createVoiceSession })`.
 
+### Agreement to recording
+
+If the server records voice calls, set `voiceConsent`. The mic button then asks first, and no call starts unless the visitor agrees; the text chat keeps working. The answer is kept in the browser's local storage. Change `version` when the text changes in substance, and everyone is asked again. During a call, `recordingLabel` is shown above the text field.
+
+```js
+cvzVoiceWidget.init({
+  // ...
+  voiceConsent: {
+    version: '1',
+    title: 'Voice chat is recorded',
+    text: 'We record your voice, the transcript and the answers to improve speech recognition, and delete them after 30 days.',
+    acceptLabel: 'Agree and start',
+    cancelLabel: 'Cancel',
+    recordingLabel: 'This voice chat is being recorded.',
+    privacyUrl: '/privacy', // optional
+    privacyLabel: 'Privacy policy',
+  },
+});
+```
+
+A custom UI on `/core` or `/react` has to ask by itself before it calls `startVoice`.
+
 ### Voice calls on phones
 
 When a phone locks its screen, the browser may get only silence from the microphone. During a call the widget therefore keeps the screen on (Screen Wake Lock). It can't prevent a lock with the power button, and the phone may refuse, for example when the battery is low. Inside an iframe, the embedding page has to allow it: `allow="microphone; screen-wake-lock"`.

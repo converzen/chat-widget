@@ -502,10 +502,12 @@ export interface ChatShellProps {
   // text widget passes none of these.
   headerAccessory?: ReactNode;
   inputAccessory?: ReactNode;
+  // Above the text field: the recording question / notice.
+  inputNotice?: ReactNode;
   footer?: ReactNode;
 }
 
-export const ChatShell = ({ config, core, headerAccessory, inputAccessory, footer }: ChatShellProps) => {
+export const ChatShell = ({ config, core, headerAccessory, inputAccessory, inputNotice, footer }: ChatShellProps) => {
   const [inputValue, setInputValue] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const authLabels = resolveEndUserLabels(config.endUserLabels);
@@ -632,6 +634,8 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, foote
             </button>
           </div>
         )}
+
+        {inputNotice}
 
         <ChatInput
           value={inputValue}

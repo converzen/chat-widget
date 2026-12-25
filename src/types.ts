@@ -115,6 +115,20 @@ export interface VoiceMicSettings {
   auto_gain_control?: boolean
 }
 
+/** The question asked before the first voice session, in the page's language. */
+export interface VoiceConsent {
+  /** Change it with the substance of `text`, and everyone is asked again. */
+  version: string
+  title: string
+  text: string
+  acceptLabel: string
+  cancelLabel: string
+  /** Shown for as long as a voice session is running. */
+  recordingLabel: string
+  privacyUrl?: string
+  privacyLabel?: string
+}
+
 // Microphone processing to ask the browser for; unset = browser default.
 export interface VoiceAudioProcessing {
   echoCancellation?: boolean
@@ -316,6 +330,10 @@ export interface WidgetConfig {
   // Microphone processing: echo cancellation, noise suppression, automatic
   // gain. Unset values keep the browser's default (usually all on).
   voiceAudioProcessing?: VoiceAudioProcessing;
+  // Ask for agreement to being recorded before the first voice session.
+  // Without it no session starts; the text chat works as always. Unset: no
+  // question - set it wherever cvz-chat records calls.
+  voiceConsent?: VoiceConsent;
 }
 
 export interface ChatModalConfig {

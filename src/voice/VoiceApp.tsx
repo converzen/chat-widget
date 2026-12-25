@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { WidgetConfig } from '../types';
 import { ChatShell } from '../chatUi';
 import { useVoiceChatCore } from './useVoiceChatCore';
 import { MicButton, SpeakerToggle, VoiceStagePill } from './VoiceControls';
+import { hasVoiceConsent, saveVoiceConsent, VoiceConsentNotice, VoiceRecordingBanner } from './VoiceConsent';
 
 // --- Voice widget ---
 // The exact same ChatShell as the text widget, driven by a voice-enabled
@@ -26,9 +27,25 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
   const speaking =
     core.voiceStatus === 'connected' && core.voiceTts !== null ? core.voiceTts : (core.voiceTtsPref ?? true);
 
+  const consent = config.voiceConsent;
+  const [askConsent, setAskConsent] = useState(false);
+
+  // The only way into a voice session: without agreement it asks instead.
+  const startVoice = () => {
+    if (consent && !hasVoiceConsent(consent)) setAskConsent(true);
+    else void core.startVoice(audioRef.current);
+  };
+
+  const acceptConsent = () => {
+    if (!consent) return;
+    saveVoiceConsent(consent);
+    setAskConsent(false);
+    void core.startVoice(audioRef.current);
+  };
+
   const toggleVoice = () => {
     if (active) core.stopVoice();
-    else void core.startVoice(audioRef.current);
+    else startVoice();
   };
 
   // Optional: open a voice session as soon as the panel is opened.
@@ -37,7 +54,7 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
     if (!config.voiceAutoStart) return;
     if (core.isOpen && !autoStarted.current && core.voiceStatus === 'idle') {
       autoStarted.current = true;
-      void core.startVoice(audioRef.current);
+      startVoice();
     }
     if (!core.isOpen) autoStarted.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,6 +91,18 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
             darkMode={config.darkMode}
           />
         </>
+      }
+      inputNotice={
+        consent && active ? (
+          <VoiceRecordingBanner text={consent.recordingLabel} darkMode={config.darkMode} />
+        ) : consent && askConsent ? (
+          <VoiceConsentNotice
+            consent={consent}
+            onAccept={acceptConsent}
+            onCancel={() => setAskConsent(false)}
+            darkMode={config.darkMode}
+          />
+        ) : null
       }
       footer={<audio ref={audioRef} autoPlay style={{ display: 'none' }} />}
     />
