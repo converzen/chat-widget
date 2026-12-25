@@ -295,6 +295,9 @@ globalThis.fetch = realFetch;
   sources.at(-1).readyState = 2;
   sources.at(-1).onerror();
   assert((await waiting) === 'error', 'login: a refused wait request ends it');
+  const before = sources.length;
+  make('c'); // an unloading page looks the same as a refused request
+  assert(sources.length === before + 1, 'login: ... but is tried again after a reload');
   globalThis.fetch = realFetch;
 }
 

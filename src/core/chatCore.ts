@@ -970,9 +970,11 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     if (outcome.status === 'aborted') return outcome.status;
     if (outcome.status === 'verified') {
       authenticateEndUser({ token: outcome.chat_token, expiresAt: outcome.expires_at, email: pending.email });
-    } else {
+    } else if (outcome.status === 'timed_out') {
       cancelPendingLogin();
     }
+    // Not cleared on 'error': an unloading page reports its open connection
+    // that way too, and the reloaded page has to pick the login up again.
     return outcome.status;
   }
 
