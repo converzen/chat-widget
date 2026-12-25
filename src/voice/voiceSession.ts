@@ -16,19 +16,33 @@
  * useChatCore (react) to give a custom UI voice.
  */
 
+import { startCallGuard } from './callGuard';
 import { micError, rejectedResponse } from '../core/voiceErrors';
 export type { VoiceSessionFactory, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
-import type { VoiceClientMessage, VoiceServerEvent, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
+import type { VoiceAudioProcessing, VoiceClientMessage, VoiceServerEvent, VoiceSessionHandle, VoiceSessionStartParams } from '../types';
+
+/** `true` (browser defaults) unless the host asked for something specific. */
+function micConstraints(p: VoiceAudioProcessing | undefined): true | MediaTrackConstraints {
+  const set = Object.entries({
+    echoCancellation: p?.echoCancellation,
+    noiseSuppression: p?.noiseSuppression,
+    autoGainControl: p?.autoGainControl,
+  }).filter(([, v]) => typeof v === 'boolean');
+  return set.length > 0 ? Object.fromEntries(set) : true;
+}
+
+/** Client events kept while the data channel is still opening. */
+const MAX_PENDING_EVENTS = 20;
 
 export async function createVoiceSession(params: VoiceSessionStartParams): Promise<VoiceSessionHandle> {
-  const { baseUrl, token, sessionId, audioElement, tts, mcpResources, callbacks } = params;
+  const { baseUrl, token, sessionId, audioElement, tts, mcpResources, audioProcessing, callbacks } = params;
   const log = (m: string) => callbacks.onLog?.(m);
 
   // Ask for the mic first - a denial here should fail before we open any
   // peer connection or hit the server.
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(audioProcessing) });
   } catch (err) {
     throw micError(err);
   }
@@ -39,9 +53,11 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
 
   let stopped = false;
+  let endCallGuard: (() => void) | undefined;
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    endCallGuard?.();
     try { pc.close(); } catch { /* already closed */ }
     stream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
     if (audioElement) { try { audioElement.srcObject = null; } catch { /* ignore */ } }
@@ -69,7 +85,11 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
   // Creating the data channel before the offer adds the SCTP m-line, so the
   // server can push status/text events alongside the audio track.
   const events = pc.createDataChannel('events');
-  events.onopen = () => log('events data channel open');
+  const pending: VoiceClientMessage[] = [];
+  events.onopen = () => {
+    log('events data channel open');
+    pending.splice(0).forEach((m) => send(m));
+  };
   events.onclose = () => log('events data channel closed');
   events.onmessage = (e) => {
     if (typeof e.data !== 'string') return;
@@ -108,7 +128,7 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
   await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
   log('remote description set - ICE checks starting');
 
-  const send = (message: VoiceClientMessage): boolean => {
+  function send(message: VoiceClientMessage): boolean {
     if (stopped || events.readyState !== 'open') return false;
     try {
       events.send(JSON.stringify(message));
@@ -117,7 +137,19 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
       log(`data-channel send failed: ${String(err)}`);
       return false;
     }
-  };
+  }
+
+  // Last, so a call that never came up leaves no wake lock behind.
+  if (!stopped) {
+    endCallGuard = startCallGuard({
+      track: stream.getAudioTracks()[0],
+      report: (m) => {
+        if (!send(m) && events.readyState === 'connecting' && pending.length < MAX_PENDING_EVENTS) pending.push(m);
+      },
+      onMicMuted: callbacks.onMicMuted,
+      log,
+    });
+  }
 
   return { stop, send };
 }

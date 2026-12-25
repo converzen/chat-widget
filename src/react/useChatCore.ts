@@ -38,6 +38,7 @@ const SERVER_SNAPSHOT: ChatCoreState = {
   voiceStatus: 'idle',
   voiceStage: 'idle',
   voiceError: null,
+  voiceMicMuted: false,
   voiceTts: null,
   voiceTtsPref: null,
 };

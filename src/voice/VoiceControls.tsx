@@ -117,16 +117,20 @@ export const VoiceStagePill = ({
   stage,
   darkMode,
   error,
+  micMuted,
 }: {
   status: VoiceStatus;
   stage: VoiceStage;
   darkMode?: boolean;
   /** Why voice failed (also shown as a chat message) - the pill's tooltip. */
   error?: string | null;
+  /** The device muted the microphone during the call. */
+  micMuted?: boolean;
 }) => {
   let text: string;
   if (status === 'connecting') text = 'Connecting';
   else if (status === 'failed') text = 'Voice error';
+  else if (status === 'connected' && micMuted) text = 'Mic muted';
   else if (status === 'connected') text = STAGE_LABEL[stage] || 'Connected';
   else return null; // idle / stopped: nothing to show
 

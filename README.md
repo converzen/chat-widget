@@ -589,6 +589,21 @@ const chat = useChatCore(config, VOICE);
 
 With `/core`, pass the same option: `createChatCore(config, { voiceSessionFactory: createVoiceSession })`.
 
+### Voice calls on phones
+
+When a phone locks its screen, the browser may get only silence from the microphone. During a call the widget therefore keeps the screen on (Screen Wake Lock). It can't prevent a lock with the power button, and the phone may refuse, for example when the battery is low. Inside an iframe, the embedding page has to allow it: `allow="microphone; screen-wake-lock"`.
+
+If the device mutes the microphone during a call, a chat message says so and the state's `voiceMicMuted` is `true` until it is back. The widget also reports screen, microphone and wake-lock changes to cvz-chat, which logs them.
+
+```js
+cvzVoiceWidget.init({
+  // ...
+  voiceMicMutedLabel: 'Your phone muted the microphone.', // optional text
+  // Optional; leave out what should keep the browser's default (usually on).
+  voiceAudioProcessing: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+});
+```
+
 ## Examples
 
 ### Example 1: Simple Integration with API Key

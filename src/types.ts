@@ -96,11 +96,37 @@ export type VoiceServerEvent =
 export type VoiceClientMessage =
   | { type: 'text_input'; text: string }
   | { type: 'set_tts'; enabled: boolean }
+  | { type: 'client_event'; event: VoiceClientEventName; call_ms: number; mic?: VoiceMicSettings }
+
+// What happened on the visitor's device during a call - only logged by the
+// server (see voice/callGuard.ts). `page_hidden` is a locked screen as well
+// as a switched tab or app: a page can't tell them apart.
+export type VoiceClientEventName =
+  | 'mic_settings' | 'mic_muted' | 'mic_unmuted' | 'mic_ended'
+  | 'page_hidden' | 'page_visible'
+  | 'wake_lock_on' | 'wake_lock_off' | 'wake_lock_failed'
+
+// The microphone processing the browser reports as applied.
+export interface VoiceMicSettings {
+  echo_cancellation?: boolean
+  noise_suppression?: boolean
+  auto_gain_control?: boolean
+}
+
+// Microphone processing to ask the browser for; unset = browser default.
+export interface VoiceAudioProcessing {
+  echoCancellation?: boolean
+  noiseSuppression?: boolean
+  autoGainControl?: boolean
+}
 
 export interface VoiceSessionCallbacks {
   onStatusChange: (status: VoiceStatus) => void
   onEvent: (event: VoiceServerEvent) => void
   onError: (message: string) => void
+  // The device muted (or ended) the microphone for longer than a moment /
+  // gave it back.
+  onMicMuted?: (muted: boolean) => void
   onLog?: (message: string) => void
 }
 
@@ -119,6 +145,7 @@ export interface VoiceSessionStartParams {
   // counterpart of text chat's per-request `mcp_resources` (chatCore takes
   // them from WidgetConfig.extraContext.mcp_resources).
   mcpResources?: string[]
+  audioProcessing?: VoiceAudioProcessing
   callbacks: VoiceSessionCallbacks
 }
 
@@ -276,6 +303,12 @@ export interface WidgetConfig {
   // are muted (default "Speak replies").
   voiceMuteLabel?: string;
   voiceUnmuteLabel?: string;
+  // Chat message shown when the device mutes the microphone during a call
+  // (default "Your microphone was muted by your device.").
+  voiceMicMutedLabel?: string;
+  // Microphone processing: echo cancellation, noise suppression, automatic
+  // gain. Unset values keep the browser's default (usually all on).
+  voiceAudioProcessing?: VoiceAudioProcessing;
 }
 
 export interface ChatModalConfig {
