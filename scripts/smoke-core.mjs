@@ -289,6 +289,30 @@ globalThis.fetch = realFetch;
   reloaded.deauthenticateEndUser();
   assert(make('a').getState().endUserAuth === null, 'login: signing out forgets it');
 
+  // The emailed link opens a second tab: that one may complete the login.
+  const listeners = new Set();
+  globalThis.window = { addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+  const otherTab = make('a');
+  otherTab.authenticateEndUser({ token: 'tab2', expiresAt: Math.floor(Date.now() / 1000) + 86400, email: 'me@example.com' });
+  otherTab.deauthenticateEndUser();
+  const thisTab = make('a');
+  const keys = [];
+  const setItem = globalThis.localStorage.setItem;
+  globalThis.localStorage.setItem = (k, v) => { keys.push(k); setItem(k, v); };
+  otherTab.authenticateEndUser({ token: 'tab2', expiresAt: Math.floor(Date.now() / 1000) + 86400, email: 'me@example.com' });
+  globalThis.localStorage.setItem = setItem;
+  const notify = (key) => listeners.forEach((f) => f({ key }));
+  notify('something else');
+  assert(thisTab.getState().endUserAuth === null, 'tabs: other storage changes are ignored');
+  const key = keys.find((k) => k.includes('end_user_auth'));
+  notify(key);
+  assert(thisTab.getState().endUserAuth?.token === 'tab2', 'tabs: a login in another tab is taken over');
+  otherTab.deauthenticateEndUser();
+  notify(key);
+  assert(thisTab.getState().endUserAuth === null, 'tabs: so is signing out');
+  otherTab.dispose(); thisTab.dispose();
+  delete globalThis.window;
+
   const refused = make('c');
   const waiting = refused.loginEndUser('me@example.com');
   await tick();

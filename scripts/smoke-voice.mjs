@@ -151,6 +151,10 @@ const start = async (config = {}) => {
   assert(!core.getState().showAuthNudge, 'limit: other errors offer no login');
   channel.onmessage({ data: JSON.stringify({ type: 'error', message: 'Limit!', code: 'rate_limited' }) });
   assert(core.getState().showAuthNudge && core.getState().messages.at(-1).content === 'Limit!', 'limit: reached during a call, message shown and login offered');
+  channel.onmessage({ data: JSON.stringify({ type: 'response', text: 'Hi again', session_id: 's1' }) });
+  await new Promise((r) => setTimeout(r, 20));
+  assert(!core.getState().showAuthNudge, 'limit: the notice goes away once the bot answers again');
+  channel.onmessage({ data: JSON.stringify({ type: 'error', message: 'Limit!', code: 'rate_limited' }) });
   core.authenticateEndUser(login('eu'));
   assert(core.getState().voiceStatus === 'stopped' && !core.getState().showAuthNudge, 'limit: logging in ends the blocked call');
   bearer = [];

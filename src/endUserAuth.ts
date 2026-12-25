@@ -118,6 +118,8 @@ function parse<T>(raw: string | null, isValid: (value: Partial<T>) => boolean): 
 /** A login token belongs to one bot, so several bots on the same site (each
  *  with its own `publicId`/`persona`/`historyKey`) must not share it. */
 export interface EndUserStore {
+  /** localStorage key of the login, to recognise changes by other tabs. */
+  readonly authKey: string;
   loadAuth(): EndUserAuth | null;
   saveAuth(auth: EndUserAuth): void;
   clearAuth(): void;
@@ -137,6 +139,7 @@ export function createEndUserStore(
   const loginKey = `${PENDING_LOGIN_STORAGE_KEY}:${scope}`;
   const checkoutKey = `${PENDING_CHECKOUT_STORAGE_KEY}:${scope}`;
   return {
+    authKey,
     loadAuth: () =>
       parse<EndUserAuth>(
         readStorage(authKey),

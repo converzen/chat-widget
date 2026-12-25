@@ -362,7 +362,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     };
     const finalMessages = [...prevMessages, assistantMessage];
     const nextSid = sid || state.sessionId || '';
-    setState({ messages: finalMessages, sessionId: sid || state.sessionId, voiceStage: 'idle' });
+    setState({ messages: finalMessages, sessionId: sid || state.sessionId, voiceStage: 'idle', showAuthNudge: false });
     setTimeout(() => {
       isFinalizingRef.current = false;
     }, 0);
@@ -668,6 +668,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
                 activeToolCall: null,
                 isStreaming: false,
                 isLoading: false,
+                showAuthNudge: false, // answered: there is budget again
               });
               thinkingBuffer = '';
 
@@ -937,8 +938,12 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   }
 
   function authenticateEndUser(auth: EndUserAuth): void {
-    cancelPendingLogin();
     endUserStore.saveAuth(auth);
+    adoptEndUser(auth);
+  }
+
+  function adoptEndUser(auth: EndUserAuth): void {
+    cancelPendingLogin();
     // A running call keeps the identity it started with. If that one is out
     // of budget, end it: the next call uses the login.
     const callIsBlocked = state.showAuthNudge && voiceHandle !== null;
@@ -949,6 +954,15 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   function deauthenticateEndUser(): void {
     endUserStore.clearAuth();
     setState({ endUserAuth: null, showAuthNudge: false });
+  }
+
+  /** Another tab of the site logged this visitor in or out - typically the
+   *  one the emailed link opened. (Browsers send `storage` to other tabs only.) */
+  function onStorage(e: StorageEvent): void {
+    if (e.key !== endUserStore.authKey) return;
+    const auth = endUserStore.loadAuth();
+    if (isEndUserAuthValid(auth)) adoptEndUser(auth);
+    else if (state.endUserAuth) setState({ endUserAuth: null, showAuthNudge: false });
   }
 
   let pendingLogin: AbortController | null = null;
@@ -1028,6 +1042,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   })();
 
   if (config.endUserLicensing) {
+    if (typeof window !== 'undefined') window.addEventListener?.('storage', onStorage);
     const login = endUserStore.loadPendingLogin();
     if (login && !state.endUserAuth) void awaitLogin(login);
 
@@ -1041,6 +1056,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   }
 
   function dispose(): void {
+    if (typeof window !== 'undefined') window.removeEventListener?.('storage', onStorage);
     // stops waiting, but keeps the stored login for the next page/store
     pendingLogin?.abort();
     pendingLogin = null;
