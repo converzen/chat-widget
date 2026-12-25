@@ -53,6 +53,7 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
           stage={core.voiceStage}
           darkMode={config.darkMode}
           error={core.voiceError}
+          micMuted={core.voiceMicMuted}
         />
       }
       inputAccessory={

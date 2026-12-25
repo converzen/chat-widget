@@ -69,7 +69,7 @@
     "dev": "pnpm run build && (tailwindcss -i ./src/styles/global.css -o ./src/styles/output.css --watch & tsup --watch)",
     "build": "tailwindcss -i ./src/styles/global.css -o ./src/styles/output.css && tsup",
     "lint": "eslint src",
-    "smoke": "node scripts/smoke-core.mjs",
+    "smoke": "node scripts/smoke-core.mjs && node scripts/smoke-voice.mjs",
     "prepublishOnly": "pnpm run build",
     "prepare": "pnpm run build"
   },

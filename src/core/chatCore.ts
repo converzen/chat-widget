@@ -97,6 +97,8 @@ export interface ChatCoreState {
   voiceStage: VoiceStage;
   /** Last voice error, surfaced to the presentation; cleared on each start. */
   voiceError: string | null;
+  /** The device has muted the microphone of the running call. */
+  voiceMicMuted: boolean;
   /** Whether the voice session speaks its replies, as the server last
    *  reported (`tts_state`); null while no session is connected. */
   voiceTts: boolean | null;
@@ -185,6 +187,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     voiceStatus: 'idle',
     voiceStage: 'idle',
     voiceError: null,
+    voiceMicMuted: false,
     voiceTts: null,
     voiceTtsPref: null,
   };
@@ -427,7 +430,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   async function startVoice(audioElement: HTMLAudioElement | null): Promise<void> {
     if (!voiceSessionFactory) return; // text-only build: no-op
     if (voiceHandle || state.voiceStatus === 'connecting' || state.voiceStatus === 'connected') return;
-    setState({ voiceStatus: 'connecting', voiceStage: 'idle', voiceError: null, voiceTts: null });
+    setState({ voiceStatus: 'connecting', voiceStage: 'idle', voiceError: null, voiceMicMuted: false, voiceTts: null });
     replyInterrupted = false;
     try {
       const token = await getVoiceAuthToken();
@@ -439,10 +442,15 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         audioElement,
         tts: state.voiceTtsPref,
         mcpResources: voiceMcpResources(),
+        audioProcessing: config.voiceAudioProcessing,
         callbacks: {
           onStatusChange: (status) =>
             setState(status === 'connected' ? { voiceStatus: status } : { voiceStatus: status, voiceStage: 'idle' }),
           onEvent: handleVoiceEvent,
+          onMicMuted: (muted) => {
+            if (muted) addSystemMessage(config.voiceMicMutedLabel || VOICE_TEXT.mic_muted, { voiceMicMuted: true });
+            else setState({ voiceMicMuted: false });
+          },
           onError: (message) => {
             // ICE failed/disconnected: the session is dead. Release it, or
             // startVoice would refuse to open a new one (voiceHandle set).
@@ -472,7 +480,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
       voiceHandle.stop();
       voiceHandle = null;
     }
-    setState({ voiceStatus: 'stopped', voiceStage: 'idle', voiceTts: null });
+    setState({ voiceStatus: 'stopped', voiceStage: 'idle', voiceMicMuted: false, voiceTts: null });
   }
 
   /** The speaker toggle. Without a session it only records the choice (the
