@@ -31,6 +31,7 @@ const wakeLock = {
 let track, asked, channel;
 let micLabel = "Default - Anna's AirPods";
 let micGroup;
+let micId;
 let devices = [];
 const nav = {
   wakeLock,
@@ -39,7 +40,7 @@ const nav = {
     getUserMedia: async (c) => {
       asked = c.audio;
       track = Object.assign(new EventTarget(), {
-        label: micLabel, muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true, groupId: micGroup }),
+        label: micLabel, muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true, groupId: micGroup, deviceId: micId }),
       });
       return { getTracks: () => [track], getAudioTracks: () => [track] };
     },
@@ -99,16 +100,17 @@ const input = (label, groupId = label, deviceId = label) => ({ kind: 'audioinput
 const PHONE_UA = 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36';
 const PC_UA = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0 Safari/537.36';
 micLabel = 'Default';
-for (const [what, ua, group, list, kind, guessed] of [
+for (const [what, ua, group, list, kind, guessed, id] of [
   ['phone, headset connected', PHONE_UA, undefined, [input('Default', '', 'default'), input('Speakerphone'), input('Headset earpiece'), input('Bluetooth headset')], 'headset', true],
   ['phone, nothing connected', PHONE_UA, undefined, [input('Default', '', 'default'), input('Speakerphone'), input('Headset earpiece')], 'built_in', true],
   ['computer, one microphone', PC_UA, 'default', [input('Default', 'default', 'default'), input('Built-in Audio Analog Stereo')], 'built_in', true],
   ['computer, webcam in use', PC_UA, 'g2', [input('Default', 'g2', 'default'), input('Built-in Audio Analog Stereo', 'g1'), input('HD Pro Webcam C920', 'g2')], 'external', false],
   ['computer, group only in the list', PC_UA, undefined, [input('Default', 'g1', 'default'), input('Built-in Audio Analog Stereo', 'g1'), input('HD Pro Webcam C920', 'g2')], 'built_in', false],
   ['computer, no telling which', PC_UA, undefined, [input('Default', 'default', 'default'), input('Built-in Audio Analog Stereo'), input('Bluetooth headset')], 'unknown', false],
+  ['computer, only the id tells', PC_UA, undefined, [input('Default', '', 'default'), input('Built-in Audio Analog Stereo', '', 'a'), input('Bluetooth headset', '', 'b')], 'headset', false, 'b'],
   ['only "Default" listed', PHONE_UA, undefined, [input('Default', '', 'default')], 'unknown', false],
 ]) {
-  nav.userAgent = ua; micGroup = group; devices = list;
+  nav.userAgent = ua; micGroup = group; micId = id; devices = list;
   const core = await start();
   channel.readyState = 'open';
   channel.onopen();
@@ -117,7 +119,7 @@ for (const [what, ua, group, list, kind, guessed] of [
   core.stopVoice();
   await sleep(5);
 }
-nav.userAgent = undefined; micGroup = undefined; devices = [];
+nav.userAgent = undefined; micGroup = undefined; micId = undefined; devices = [];
 micLabel = "Default - Anna's AirPods";
 locks = [];
 

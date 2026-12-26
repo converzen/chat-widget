@@ -65,8 +65,9 @@ export async function findMicKind(
   if (named !== 'unknown') return { kind: named, guessed: false, inputs };
 
   const used = track.getSettings?.() ?? {};
-  const group = used.groupId || mics.find((d) => d.deviceId === (used.deviceId || 'default'))?.groupId;
-  const same = group ? real.filter((d) => d.groupId === group).map((d) => micKind(d.label)) : [];
+  const entry = mics.find((d) => d.deviceId === (used.deviceId || 'default'));
+  const group = used.groupId || entry?.groupId;
+  const same = real.filter((d) => d === entry || (group && d.groupId === group)).map((d) => micKind(d.label));
   const match = same.find((k) => k !== 'unknown');
   if (match) return { kind: match, guessed: false, inputs };
 
