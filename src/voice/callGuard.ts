@@ -9,6 +9,7 @@
  * Everything here is best effort: a browser without the APIs, or a refused
  * wake lock (low battery), never affects the call.
  */
+import { micKind } from './micKind';
 import type { VoiceClientEventName, VoiceClientMessage, VoiceMicSettings } from '../types';
 
 /** A shorter mute is not worth telling the visitor about. */
@@ -27,6 +28,7 @@ function micSettings(track: MediaStreamTrack): VoiceMicSettings {
   // Newer browsers may report echoCancellation as a mode name ("all").
   const flag = (v: unknown) => (v === undefined ? undefined : Boolean(v));
   return {
+    kind: micKind(track.label),
     echo_cancellation: flag(s.echoCancellation),
     noise_suppression: flag(s.noiseSuppression),
     auto_gain_control: flag(s.autoGainControl),

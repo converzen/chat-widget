@@ -111,8 +111,13 @@ export type VoiceClientEventName =
   | 'page_hidden' | 'page_visible'
   | 'wake_lock_on' | 'wake_lock_off' | 'wake_lock_failed'
 
-// The microphone processing the browser reports as applied.
+// `external`: a webcam, a USB microphone or a conference speaker.
+export type VoiceMicKind = 'headset' | 'built_in' | 'external' | 'unknown'
+
+// The microphone processing the browser reports as applied, and the kind of
+// microphone, guessed from its name. The name itself is never sent.
 export interface VoiceMicSettings {
+  kind?: VoiceMicKind
   echo_cancellation?: boolean
   noise_suppression?: boolean
   auto_gain_control?: boolean

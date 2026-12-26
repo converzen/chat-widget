@@ -29,13 +29,14 @@ const wakeLock = {
   },
 };
 let track, asked, channel;
+let micLabel = "Default - Anna's AirPods";
 const nav = {
   wakeLock,
   mediaDevices: {
     getUserMedia: async (c) => {
       asked = c.audio;
       track = Object.assign(new EventTarget(), {
-        muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true }),
+        label: micLabel, muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true }),
       });
       return { getTracks: () => [track], getAudioTracks: () => [track] };
     },
@@ -76,6 +77,23 @@ const start = async (config = {}) => {
   return core;
 };
 
+for (const [label, kind] of [
+  ['Headset earpiece', 'built_in'], ['Speakerphone', 'built_in'], ['Bluetooth headset', 'headset'], ['Wired headset', 'headset'],
+  ['Default', 'unknown'], [undefined, 'unknown'], ['Jabra Speak 510', 'external'], ['Kopfhörer (WH-1000XM4 Hands-Free AG Audio)', 'headset'],
+  ['MacBook Pro Microphone (Built-in)', 'built_in'], ['iPhone Microphone', 'built_in'], ['Built-in Audio Analog Stereo', 'built_in'],
+  ['Default - Microphone Array (Intel Smart Sound)', 'built_in'], ['HD Pro Webcam C920', 'external'], ['Logitech USB Headset', 'headset'],
+]) {
+  micLabel = label;
+  const core = await start();
+  channel.readyState = 'open';
+  channel.onopen();
+  assert(channel.sent[0].mic.kind === kind, `mic kind: ${label} is ${kind}`);
+  core.stopVoice();
+  await sleep(5);
+}
+micLabel = "Default - Anna's AirPods";
+locks = [];
+
 {
   const core = await start();
   assert(asked === true, 'constraints: browser defaults unless configured');
@@ -83,7 +101,8 @@ const start = async (config = {}) => {
   channel.readyState = 'open';
   channel.onopen();
   assert(names().join() === 'mic_settings,wake_lock_on', 'events: those before the channel opened are sent once it does');
-  assert(JSON.stringify(channel.sent[0].mic) === '{"echo_cancellation":true,"noise_suppression":false,"auto_gain_control":true}', 'events: applied mic settings, mode names as booleans');
+  assert(JSON.stringify(channel.sent[0].mic) === '{"kind":"headset","echo_cancellation":true,"noise_suppression":false,"auto_gain_control":true}', 'events: mic kind and applied settings, mode names as booleans');
+  assert(!JSON.stringify(channel.sent).includes('Anna'), 'events: the name of the microphone is not sent');
 
   show('hidden');
   await locks[0].release(); // the browser does this
