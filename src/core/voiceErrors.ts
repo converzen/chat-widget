@@ -17,6 +17,7 @@ export const VOICE_TEXT = {
   unavailable: 'Voice is not available right now. Please try again in a moment.',
   connection_lost: 'The voice connection was lost.',
   mic_muted: 'Your microphone was muted by your device.',
+  background_voices: 'I can hear other voices in the background. Please move somewhere quieter or closer to the microphone.',
 } as const;
 
 export class VoiceStartError extends Error {

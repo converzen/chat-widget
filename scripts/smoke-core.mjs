@@ -325,5 +325,27 @@ globalThis.fetch = realFetch;
   globalThis.fetch = realFetch;
 }
 
+// --- voice: background voices notice ---
+for (const [label, expected] of [[undefined, 'other voices'], ['Bitte leiser', 'Bitte leiser']]) {
+  let callbacks;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ token: 'voice-token' }), { status: 200 });
+  const core = createChatCore(
+    { chatUrl: 'http://chat.test', getToken: async () => 'x', persistMessages: false, voiceBackgroundVoicesLabel: label },
+    { voiceSessionFactory: async (p) => { callbacks = p.callbacks; return { stop() {}, send: () => true }; } },
+  );
+  await core.startVoice(null);
+  callbacks.onStatusChange('connected');
+  callbacks.onEvent({ type: 'status', stage: 'listening' });
+  callbacks.onEvent({ type: 'notice', code: 'background_voices', message: 'fallback' });
+  const st = core.getState();
+  assert(st.messages.at(-1).role === 'SYSTEM' && st.messages.at(-1).content.includes(expected), `notice: background voices shown (${label ? 'own' : 'default'} text)`);
+  assert(st.voiceStatus === 'connected' && st.voiceStage === 'listening' && !st.voiceError, 'notice: the call goes on');
+  callbacks.onEvent({ type: 'notice', code: 'something_new' });
+  assert(core.getState().messages.length === st.messages.length, 'notice: an unknown one without text is ignored');
+  core.dispose();
+  globalThis.fetch = realFetch;
+}
+
 console.log(failures === 0 ? '\nAll smoke checks passed.' : `\n${failures} smoke check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

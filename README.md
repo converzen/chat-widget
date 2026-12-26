@@ -623,10 +623,13 @@ When a phone locks its screen, the browser may get only silence from the microph
 
 If the device mutes the microphone during a call, a chat message says so and the state's `voiceMicMuted` is `true` until it is back. The widget also reports screen, microphone and wake-lock changes to cvz-chat, which logs them.
 
+If the persona's speaker gate is set to `alert` or `enforce`, a chat message tells the visitor when other voices (TV, radio, people) disturb the conversation, at most once a minute. Set its text with `voiceBackgroundVoicesLabel`.
+
 ```js
 cvzVoiceWidget.init({
   // ...
   voiceMicMutedLabel: 'Your phone muted the microphone.', // optional text
+  voiceBackgroundVoicesLabel: 'I can hear other voices. Please move somewhere quieter.', // optional text
   // Optional; leave out what should keep the browser's default (usually on).
   voiceAudioProcessing: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
 });

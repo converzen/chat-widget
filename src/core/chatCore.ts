@@ -409,6 +409,14 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
       case 'unduck':
         // WebRTC: the server lowers / restores the reply's volume itself.
         break;
+      case 'notice': {
+        const text =
+          event.code === 'background_voices'
+            ? config.voiceBackgroundVoicesLabel || VOICE_TEXT.background_voices
+            : event.message;
+        if (text) addSystemMessage(text);
+        break;
+      }
       case 'error': {
         replyInterrupted = false;
         // the limit was reached during the call: say so and offer the login

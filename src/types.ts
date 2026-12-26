@@ -90,6 +90,9 @@ export type VoiceServerEvent =
   | { type: 'unduck' }
   | { type: 'interrupted' }
   | { type: 'tts_state'; enabled: boolean }
+  // Not an error, but the visitor should know. `background_voices`: other
+  // voices (TV, radio, people) disturb the conversation.
+  | { type: 'notice'; code: 'background_voices' | (string & {}); message?: string }
 
 // Messages the widget sends on the "events" data channel (voice-core's
 // ControlMessage). `text_input` makes a typed message a turn of the voice
@@ -327,6 +330,9 @@ export interface WidgetConfig {
   // Chat message shown when the device mutes the microphone during a call
   // (default "Your microphone was muted by your device.").
   voiceMicMutedLabel?: string;
+  // Chat message shown when other voices (TV, radio, people) disturb the
+  // conversation (default: English, asks to move somewhere quieter).
+  voiceBackgroundVoicesLabel?: string;
   // Microphone processing: echo cancellation, noise suppression, automatic
   // gain. Unset values keep the browser's default (usually all on).
   voiceAudioProcessing?: VoiceAudioProcessing;
