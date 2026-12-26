@@ -114,10 +114,17 @@ export type VoiceClientEventName =
 // `external`: a webcam, a USB microphone or a conference speaker.
 export type VoiceMicKind = 'headset' | 'built_in' | 'external' | 'unknown'
 
+export type VoiceDeviceKind = 'phone' | 'tablet' | 'computer'
+
 // The microphone processing the browser reports as applied, and the kind of
-// microphone, guessed from its name. The name itself is never sent.
+// microphone, told from device names. The names themselves are never sent.
 export interface VoiceMicSettings {
+  device?: VoiceDeviceKind
   kind?: VoiceMicKind
+  /** `kind` follows only from what is connected, not from the mic in use. */
+  guessed?: boolean
+  /** The kinds of all microphones the browser lists. */
+  inputs?: VoiceMicKind[]
   echo_cancellation?: boolean
   noise_suppression?: boolean
   auto_gain_control?: boolean

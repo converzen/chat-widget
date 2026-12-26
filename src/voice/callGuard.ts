@@ -9,7 +9,7 @@
  * Everything here is best effort: a browser without the APIs, or a refused
  * wake lock (low battery), never affects the call.
  */
-import { micKind } from './micKind';
+import { deviceKind, findMicKind } from './micKind';
 import type { VoiceClientEventName, VoiceClientMessage, VoiceMicSettings } from '../types';
 
 /** A shorter mute is not worth telling the visitor about. */
@@ -23,12 +23,14 @@ export interface CallGuardParams {
 }
 
 /** What the browser really applied - constraints are only wishes. */
-function micSettings(track: MediaStreamTrack): VoiceMicSettings {
+async function micSettings(track: MediaStreamTrack): Promise<VoiceMicSettings> {
   const s = track.getSettings?.() ?? {};
   // Newer browsers may report echoCancellation as a mode name ("all").
   const flag = (v: unknown) => (v === undefined ? undefined : Boolean(v));
+  const device = deviceKind();
   return {
-    kind: micKind(track.label),
+    device,
+    ...(await findMicKind(track, device)),
     echo_cancellation: flag(s.echoCancellation),
     noise_suppression: flag(s.noiseSuppression),
     auto_gain_control: flag(s.autoGainControl),
@@ -96,7 +98,7 @@ export function startCallGuard({ track, report, onMicMuted, log }: CallGuardPara
   };
 
   if (track) {
-    event('mic_settings', micSettings(track));
+    void micSettings(track).then((mic) => { if (!ended) event('mic_settings', mic); });
     track.addEventListener('mute', () => { event('mic_muted'); micGone(); }, { signal });
     track.addEventListener('unmute', () => { event('mic_unmuted'); micBack(); }, { signal });
     track.addEventListener('ended', () => { event('mic_ended'); micGone(); }, { signal });

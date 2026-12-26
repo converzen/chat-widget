@@ -30,13 +30,16 @@ const wakeLock = {
 };
 let track, asked, channel;
 let micLabel = "Default - Anna's AirPods";
+let micGroup;
+let devices = [];
 const nav = {
   wakeLock,
   mediaDevices: {
+    enumerateDevices: async () => devices,
     getUserMedia: async (c) => {
       asked = c.audio;
       track = Object.assign(new EventTarget(), {
-        label: micLabel, muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true }),
+        label: micLabel, muted: false, stop() {}, getSettings: () => ({ echoCancellation: 'all', noiseSuppression: false, autoGainControl: true, groupId: micGroup }),
       });
       return { getTracks: () => [track], getAudioTracks: () => [track] };
     },
@@ -65,6 +68,7 @@ globalThis.fetch = async (url, init) =>
       }))
     : new Response(JSON.stringify({ token: 't', client_id: 'c' }), { status: 200 });
 
+const mic = () => channel.sent.find((m) => m.event === 'mic_settings').mic;
 const names = () => channel.sent.map((m) => m.event);
 const start = async (config = {}) => {
   const core = createChatCore(
@@ -87,10 +91,33 @@ for (const [label, kind] of [
   const core = await start();
   channel.readyState = 'open';
   channel.onopen();
-  assert(channel.sent[0].mic.kind === kind, `mic kind: ${label} is ${kind}`);
+  assert(mic().kind === kind, `mic kind: ${label} is ${kind}`);
   core.stopVoice();
   await sleep(5);
 }
+const input = (label, groupId = label, deviceId = label) => ({ kind: 'audioinput', label, groupId, deviceId });
+const PHONE_UA = 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36';
+const PC_UA = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0 Safari/537.36';
+micLabel = 'Default';
+for (const [what, ua, group, list, kind, guessed] of [
+  ['phone, headset connected', PHONE_UA, undefined, [input('Default', '', 'default'), input('Speakerphone'), input('Headset earpiece'), input('Bluetooth headset')], 'headset', true],
+  ['phone, nothing connected', PHONE_UA, undefined, [input('Default', '', 'default'), input('Speakerphone'), input('Headset earpiece')], 'built_in', true],
+  ['computer, one microphone', PC_UA, 'default', [input('Default', 'default', 'default'), input('Built-in Audio Analog Stereo')], 'built_in', true],
+  ['computer, webcam in use', PC_UA, 'g2', [input('Default', 'g2', 'default'), input('Built-in Audio Analog Stereo', 'g1'), input('HD Pro Webcam C920', 'g2')], 'external', false],
+  ['computer, group only in the list', PC_UA, undefined, [input('Default', 'g1', 'default'), input('Built-in Audio Analog Stereo', 'g1'), input('HD Pro Webcam C920', 'g2')], 'built_in', false],
+  ['computer, no telling which', PC_UA, undefined, [input('Default', 'default', 'default'), input('Built-in Audio Analog Stereo'), input('Bluetooth headset')], 'unknown', false],
+  ['only "Default" listed', PHONE_UA, undefined, [input('Default', '', 'default')], 'unknown', false],
+]) {
+  nav.userAgent = ua; micGroup = group; devices = list;
+  const core = await start();
+  channel.readyState = 'open';
+  channel.onopen();
+  const m = mic();
+  assert(m.kind === kind && m.guessed === guessed && m.device === (ua === PHONE_UA ? 'phone' : 'computer'), `mic called "Default": ${what}: ${JSON.stringify([m.device, m.kind, m.guessed, m.inputs])}`);
+  core.stopVoice();
+  await sleep(5);
+}
+nav.userAgent = undefined; micGroup = undefined; devices = [];
 micLabel = "Default - Anna's AirPods";
 locks = [];
 
@@ -100,8 +127,8 @@ locks = [];
   assert(locks.length === 1 && !locks[0].released, 'wake lock: requested when the call starts');
   channel.readyState = 'open';
   channel.onopen();
-  assert(names().join() === 'mic_settings,wake_lock_on', 'events: those before the channel opened are sent once it does');
-  assert(JSON.stringify(channel.sent[0].mic) === '{"kind":"headset","echo_cancellation":true,"noise_suppression":false,"auto_gain_control":true}', 'events: mic kind and applied settings, mode names as booleans');
+  assert(names().sort().join() === 'mic_settings,wake_lock_on', 'events: those before the channel opened are sent once it does');
+  assert(JSON.stringify(mic()) === '{"device":"computer","kind":"headset","guessed":false,"inputs":[],"echo_cancellation":true,"noise_suppression":false,"auto_gain_control":true}', 'events: mic kind and applied settings, mode names as booleans');
   assert(!JSON.stringify(channel.sent).includes('Anna'), 'events: the name of the microphone is not sent');
 
   show('hidden');
