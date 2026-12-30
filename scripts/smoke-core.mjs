@@ -381,7 +381,7 @@ globalThis.fetch = realFetch;
   globalThis.fetch = async (url, init) => {
     if (!String(url).endsWith('/account_link')) return new Response('{}', { status: 200 });
     linkCall = { ...JSON.parse(init.body), auth: init.headers.Authorization };
-    if (linkStatus !== 200) return new Response(JSON.stringify({ message: 'no' }), { status: linkStatus });
+    if (linkStatus !== 200) return new Response(JSON.stringify('no'), { status: linkStatus });
     const own = linkCall.auth === 'Bearer eu-token';
     return new Response(JSON.stringify({ url: 'https://account.test/#x', pending_id: own ? null : 'p2' }), { status: 200 });
   };
