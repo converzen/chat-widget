@@ -661,6 +661,8 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, input
             endUserAuth={core.endUserAuth}
             login={core.loginEndUser}
             onSignOut={core.signOutEndUser}
+            openAccountPage={config.endUserLicensing === 'page' ? core.openAccountPage : undefined}
+            onHasTokens={core.dismissAuthNudge}
             savePendingCheckout={(pending) => createEndUserStore(config).savePendingCheckout(pending)}
             initialEmail={loadLastKnownEmail() ?? undefined}
           />

@@ -32,6 +32,7 @@ import {
   createEndUserStore,
   isEndUserAuthValid,
   loadLastKnownEmail,
+  requestAccountPage,
   startEndUserLogin,
   waitForEndUserAction,
   type EndUserAuth,
@@ -129,6 +130,13 @@ export interface ChatCoreStore {
    *  `onLinkSent` fires when the email is on its way. Rejects with a
    *  message to show if the request itself is refused. */
   loginEndUser(email: string, onLinkSent?: () => void): Promise<EndUserWaitOutcome['status']>;
+  /** Opens the account page in a new tab. Call it right in the click handler,
+   *  or the browser blocks the tab. With `signedIn` the visitor's login is
+   *  handed over ('opened'); otherwise they sign in there, and the promise
+   *  resolves like `loginEndUser`'s. Rejects with a message to show. */
+  openAccountPage(signedIn: boolean, onOpened?: () => void): Promise<EndUserWaitOutcome['status'] | 'opened'>;
+  /** The visitor has tokens again: takes back the "used up" notice. */
+  dismissAuthNudge(): void;
   /** Exposed for EndUserAuthModal's getBaseAuth prop - the widget's own
    *  tenant-level auth, independent of any end-user identity. */
   getTenantAuthToken(forceRefresh?: boolean): Promise<{ token: string; type: 'apiKey' | 'bearer' }>;
@@ -1008,7 +1016,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     const outcome = await waitForEndUserAction(baseUrl, pending.pendingId, controller.signal);
     if (outcome.status === 'aborted') return outcome.status;
     if (outcome.status === 'verified') {
-      authenticateEndUser({ token: outcome.chat_token, expiresAt: outcome.expires_at, email: pending.email });
+      authenticateEndUser({ token: outcome.chat_token, expiresAt: outcome.expires_at, email: outcome.email ?? pending.email });
     } else if (outcome.status === 'timed_out') {
       cancelPendingLogin();
     }
@@ -1027,6 +1035,48 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     endUserStore.savePendingLogin(pending);
     onLinkSent?.();
     return awaitLogin(pending);
+  }
+
+  async function openAccountPage(
+    signedIn: boolean,
+    onOpened?: () => void,
+  ): Promise<EndUserWaitOutcome['status'] | 'opened'> {
+    // Before the first await, see the interface. Without a tab (blocked, or an
+    // in-app browser) the page replaces this one, and has a link back.
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
+      const own = signedIn && isEndUserAuthValid(state.endUserAuth) ? state.endUserAuth : null;
+      const auth = own ? { token: own.token, type: 'bearer' as const } : await getTenantAuthToken();
+      const clientId = auth.type === 'apiKey' ? await getClientId() : null;
+      const { url, pendingId } = await requestAccountPage(
+        baseUrl,
+        auth,
+        window.location.href,
+        normalizeVoicePersona(),
+        config.locale,
+        clientId,
+      );
+      const pending = pendingId ? { pendingId, email: '', startedAt: Date.now() } : null;
+      if (pending) {
+        cancelPendingLogin();
+        endUserStore.savePendingLogin(pending);
+      }
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      onOpened?.();
+      return pending ? await awaitLogin(pending) : 'opened';
+    } catch (e) {
+      tab?.close();
+      // the login is no longer accepted: they have to sign in again
+      if (signedIn && (e as { status?: number }).status === 401) deauthenticateEndUser();
+      throw e;
+    }
+  }
+
+  function dismissAuthNudge(): void {
+    if (state.showAuthNudge) setState({ showAuthNudge: false });
   }
 
   function setCaptchaContainer(el: HTMLElement | null): void {
@@ -1118,6 +1168,8 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     deauthenticateEndUser,
     signOutEndUser,
     loginEndUser,
+    openAccountPage,
+    dismissAuthNudge,
     getTenantAuthToken,
     setCaptchaContainer,
     addCards,

@@ -367,6 +367,42 @@ globalThis.fetch = realFetch;
   const before = sources.length;
   make('c'); // an unloading page looks the same as a refused request
   assert(sources.length === before + 1, 'login: ... but is tried again after a reload');
+
+  // endUserLicensing: 'page' - the account page in a new tab
+  const tabs = [];
+  let blocked = false;
+  let linkStatus = 200;
+  let linkCall = null;
+  globalThis.window = {
+    addEventListener() {}, removeEventListener() {},
+    location: { href: 'https://site.test/rezept' },
+    open: () => { if (blocked) return null; const t = { location: {}, opener: 'site', close() { t.closed = true; } }; tabs.push(t); return t; },
+  };
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/account_link')) return new Response('{}', { status: 200 });
+    linkCall = { ...JSON.parse(init.body), auth: init.headers.Authorization };
+    if (linkStatus !== 200) return new Response(JSON.stringify({ message: 'no' }), { status: linkStatus });
+    const own = linkCall.auth === 'Bearer eu-token';
+    return new Response(JSON.stringify({ url: 'https://account.test/#x', pending_id: own ? null : 'p2' }), { status: 200 });
+  };
+  const page = createChatCore({ ...base, endUserLicensing: 'page', historyKey: 'page' });
+  let opened = false;
+  const signingIn = page.openAccountPage(false, () => { opened = true; });
+  assert(tabs.length === 1, 'page: the tab is opened within the click');
+  await tick();
+  assert(opened && tabs[0].location.href === 'https://account.test/#x' && tabs[0].opener === null, 'page: ... and led to the page');
+  assert(linkCall.auth === 'Bearer tenant' && linkCall.return_url === 'https://site.test/rezept' && linkCall.language === 'de', 'page: with the way back and the language');
+  sources.at(-1).onmessage({ data: JSON.stringify({ ...JSON.parse(verified), email: 'me@example.com' }) });
+  assert((await signingIn) === 'verified' && page.getState().endUserAuth.email === 'me@example.com', 'page: signing in there signs in here');
+  blocked = true;
+  assert((await page.openAccountPage(true)) === 'opened' && linkCall.auth === 'Bearer eu-token', 'page: a signed-in visitor takes the login along');
+  assert(globalThis.window.location.href === 'https://account.test/#x', 'page: a blocked tab falls back to this one');
+  blocked = false;
+  linkStatus = 401;
+  const failed = await page.openAccountPage(true).catch((e) => e.message);
+  assert(failed === 'no' && tabs.at(-1).closed && page.getState().endUserAuth === null, 'page: a rejected login is dropped and the empty tab closed');
+  page.dispose();
+  delete globalThis.window;
   globalThis.fetch = realFetch;
 }
 
