@@ -50,7 +50,7 @@ export interface EndUserStatus {
 }
 
 export type EndUserWaitOutcome =
-  | { status: 'verified'; chat_token: string; expires_at: number }
+  | { status: 'verified'; chat_token: string; expires_at: number; email?: string }
   | { status: 'subscribed'; plan_id: number }
   | { status: 'timed_out' }
   | { status: 'aborted' }
@@ -65,6 +65,7 @@ export interface PendingCheckout {
  *  was reloaded meanwhile still picks up the login. */
 export interface PendingLogin {
   pendingId: string;
+  /** Empty if the visitor enters it on the account page. */
   email: string;
   /** Date.now() */
   startedAt: number;
@@ -227,6 +228,33 @@ export async function startEndUserLogin(
   }
   const data = (await res.json()) as { pending_id: string };
   return data.pending_id;
+}
+
+/** The address of ConverZen's account page. With the visitor's own login they
+ * are signed in there already and `pendingId` is null; with the site's auth
+ * they sign in there, which `pendingId` waits for. */
+export async function requestAccountPage(
+  baseUrl: string,
+  auth: BaseAuth,
+  returnUrl: string,
+  persona?: ChatPersonaIdentifier | null,
+  language?: string,
+  clientId?: string | null,
+): Promise<{ url: string; pendingId: string | null }> {
+  const res = await fetch(`${baseUrl}/api/chat/end_user/account_link`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(auth),
+      ...(auth.type === 'apiKey' && clientId ? { 'X-Client-Id': clientId } : {}), // see startEndUserLogin
+    },
+    body: JSON.stringify({ persona: persona ?? undefined, language, return_url: returnUrl }),
+  });
+  if (!res.ok) {
+    throw Object.assign(new Error(await readErrorMessage(res)), { status: res.status });
+  }
+  const data = (await res.json()) as { url: string; pending_id: string | null };
+  return { url: data.url, pendingId: data.pending_id ?? null };
 }
 
 /** Resolves once `pendingId` completes (magic-link click, or a checkout) or

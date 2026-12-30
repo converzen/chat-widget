@@ -40,6 +40,12 @@ export interface EndUserLabels {
   perPeriod: string;
   /** {tokens} */
   planTokens: string;
+  /** Button to the account page (endUserLicensing: 'page'), while signed in. */
+  accountPage: string;
+  /** Same mode, not signed in: above the sign-in button. */
+  accountPageIntro: string;
+  /** ... and once the page has been opened. */
+  accountPageOpened: string;
   differentEmail: string;
   signOut: string;
   /** Under the sign-out button. */
@@ -73,6 +79,9 @@ export const DEFAULT_END_USER_LABELS: EndUserLabels = {
   redirecting: 'Redirecting...',
   perPeriod: '{price} / period',
   planTokens: '{tokens} tokens',
+  accountPage: 'Top up or manage',
+  accountPageIntro: 'Sign in with your email address on the account page. It opens in a new tab.',
+  accountPageOpened: 'Continue in the tab that just opened. Once you have signed in there, you can go on here.',
   differentEmail: 'Use a different email',
   signOut: 'Sign out',
   signOutHint: 'Ends the conversation on this device. Your tokens stay in your account.',

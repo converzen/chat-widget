@@ -71,6 +71,8 @@ export function useChatCore(config: WidgetConfig, options: ChatCoreOptions = {})
     deauthenticateEndUser: store.deauthenticateEndUser,
     signOutEndUser: store.signOutEndUser,
     loginEndUser: store.loginEndUser,
+    openAccountPage: store.openAccountPage,
+    dismissAuthNudge: store.dismissAuthNudge,
     getTenantAuthToken: store.getTenantAuthToken,
     setCaptchaContainer: store.setCaptchaContainer,
     addCards: store.addCards,

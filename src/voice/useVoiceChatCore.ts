@@ -47,6 +47,8 @@ export function useVoiceChatCore(config: WidgetConfig): ChatCoreAdapterResult {
     deauthenticateEndUser: store.deauthenticateEndUser,
     signOutEndUser: store.signOutEndUser,
     loginEndUser: store.loginEndUser,
+    openAccountPage: store.openAccountPage,
+    dismissAuthNudge: store.dismissAuthNudge,
     getTenantAuthToken: store.getTenantAuthToken,
     setCaptchaContainer: store.setCaptchaContainer,
     addCards: store.addCards,

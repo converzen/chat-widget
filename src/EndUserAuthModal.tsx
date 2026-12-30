@@ -26,6 +26,9 @@ interface EndUserAuthModalProps {
   /** ChatCoreStore.loginEndUser */
   login: (email: string, onLinkSent?: () => void) => Promise<EndUserWaitOutcome['status']>;
   onSignOut: () => void;
+  /** ChatCoreStore.openAccountPage, if signing in and buying happen there. */
+  openAccountPage?: (signedIn: boolean, onOpened?: () => void) => Promise<EndUserWaitOutcome['status'] | 'opened'>;
+  onHasTokens: () => void;
   savePendingCheckout: (pending: PendingCheckout) => void;
   /** Prefills the email step for a visitor who has logged in before on this
    * browser but whose token has since expired/been cleared. */
@@ -48,7 +51,7 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, locale, endUserAuth, login, onSignOut, savePendingCheckout, initialEmail }: EndUserAuthModalProps) => {
+export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, locale, endUserAuth, login, onSignOut, openAccountPage, onHasTokens, savePendingCheckout, initialEmail }: EndUserAuthModalProps) => {
   const [view, setView] = useState<View>('email');
   const [email, setEmail] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -75,9 +78,25 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
     setEmail(endUserAuth.email);
     setView('status');
     setStatus(null);
-    fetchEndUserStatus(baseUrl, token)
-      .then((s) => !stale && setStatus(s))
-      .catch((e) => !stale && setErrorMessage(errorText(e)));
+    const loadStatus = () => {
+      fetchEndUserStatus(baseUrl, token)
+        .then((s) => {
+          if (stale) return;
+          setStatus(s);
+          if (s.total_vtokens_remaining > 0) onHasTokens();
+        })
+        .catch((e) => !stale && setErrorMessage(errorText(e)));
+    };
+    loadStatus();
+    if (openAccountPage) {
+      // back from the account page, maybe with new tokens
+      const onVisible = () => document.visibilityState === 'visible' && loadStatus();
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+        stale = true;
+        document.removeEventListener('visibilitychange', onVisible);
+      };
+    }
     // Without plans on sale there is nothing to buy, so no button for it.
     fetchEndUserPlans(baseUrl, { token, type: 'bearer' })
       .then((p) => !stale && setPlans(p))
@@ -98,19 +117,25 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
 
   const cooldownRemainingSecs = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
 
-  const runLogin = async () => {
+  const runLogin = () => {
     const trimmed = email.trim();
     if (!trimmed || !trimmed.includes('@')) {
       setErrorMessage(labels.invalidEmail);
       return;
     }
-    setErrorMessage(null);
-    try {
-      const outcome = await login(trimmed, () => {
+    void followLogin(() =>
+      login(trimmed, () => {
         setNow(Date.now());
         setCooldownUntil(Date.now() + RESEND_COOLDOWN_MS);
         setView('waiting');
-      });
+      }),
+    );
+  };
+
+  const followLogin = async (start: () => Promise<EndUserWaitOutcome['status'] | 'opened'>) => {
+    setErrorMessage(null);
+    try {
+      const outcome = await start();
       if (outcome === 'verified') {
         // Usually the effect above already did this; not when the same
         // address logged in again from the email step.
@@ -118,13 +143,22 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
       } else if (outcome === 'timed_out') {
         setErrorMessage(labels.linkExpired);
         setView('email');
-      } else if (outcome !== 'aborted') {
+      } else if (outcome !== 'aborted' && outcome !== 'opened') {
         setErrorMessage(labels.loginFailed);
         setView('email');
       }
     } catch (e) {
       setErrorMessage(errorText(e));
       setView('email');
+    }
+  };
+
+  const manageAccount = async () => {
+    setErrorMessage(null);
+    try {
+      await openAccountPage?.(true);
+    } catch (e) {
+      setErrorMessage(errorText(e));
     }
   };
 
@@ -169,7 +203,19 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
           <p className="cvz-text-sm cvz-text-red-500">{errorMessage}</p>
         )}
 
-        {view === 'email' && (
+        {view === 'email' && openAccountPage && (
+          <div className="cvz-flex cvz-flex-col cvz-gap-3">
+            <p className={`cvz-text-sm ${subTextClass}`}>{labels.accountPageIntro}</p>
+            <button
+              onClick={() => void followLogin(() => openAccountPage(false, () => setView('waiting')))}
+              className={`cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
+            >
+              {labels.signIn}
+            </button>
+          </div>
+        )}
+
+        {view === 'email' && !openAccountPage && (
           <div className="cvz-flex cvz-flex-col cvz-gap-3">
             <p className={`cvz-text-sm ${subTextClass}`}>
               {labels.emailIntro}
@@ -196,10 +242,16 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
 
         {view === 'waiting' && (
           <div className="cvz-flex cvz-flex-col cvz-gap-2 cvz-items-center cvz-py-6 cvz-text-center">
-            <p className={`cvz-text-sm ${textClass}`}>{labels.checkEmail}</p>
-            <p className={`cvz-text-xs ${subTextClass}`}>
-              {fillLabel(labels.linkSent, { email: email.trim() })}
-            </p>
+            {openAccountPage ? (
+              <p className={`cvz-text-sm ${textClass}`}>{labels.accountPageOpened}</p>
+            ) : (
+              <>
+                <p className={`cvz-text-sm ${textClass}`}>{labels.checkEmail}</p>
+                <p className={`cvz-text-xs ${subTextClass}`}>
+                  {fillLabel(labels.linkSent, { email: email.trim() })}
+                </p>
+              </>
+            )}
             <button
               onClick={() => setView('email')}
               className={`cvz-text-xs cvz-underline ${subTextClass}`}
@@ -223,6 +275,14 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
               </div>
             ) : (
               !errorMessage && <p className={`cvz-text-sm ${subTextClass}`}>{labels.loadingBalance}</p>
+            )}
+            {openAccountPage && (
+              <button
+                onClick={manageAccount}
+                className={`cvz-rounded-lg cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${primaryButtonClass}`}
+              >
+                {labels.accountPage}
+              </button>
             )}
             {plans.length > 0 && (
               <button

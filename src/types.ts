@@ -290,7 +290,10 @@ export interface WidgetConfig {
   // in voice calls too. Independent of this widget's own apiKey/getToken
   // tenant auth. The login is kept per bot. Default false (no UI, no
   // behavior change).
-  endUserLicensing?: boolean;
+  // `true`: everything happens in the widget. `'page'`: signing in, buying and
+  // cancelling happen on ConverZen's account page, which opens in a new tab;
+  // the widget only shows the balance.
+  endUserLicensing?: boolean | 'page';
   // Texts of the login/balance UI; anything left out stays English.
   endUserLabels?: Partial<EndUserLabels>;
   // Language of the login email and of numbers/dates in the balance UI, e.g.

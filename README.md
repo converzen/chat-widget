@@ -360,6 +360,8 @@ cvzWidget.init({
 
 Budgets are granted by hand in the ConverZen dashboard (End Users), or bought as a plan if the account sells any; without plans on sale no purchase button is shown. The login is kept in `localStorage`, separately per bot (`publicId`, `persona`, `historyKey`). Signing out ends a running call, clears the conversation and forgets the address on this device; signing in with another address does the same. All texts can be replaced with `endUserLabels` (type `EndUserLabels`, exported from `/core`). Default `false` - no UI, no behavior change.
 
+With `endUserLicensing: 'page'` signing in, buying and cancelling happen on ConverZen's account page instead, which opens in a new tab (`end_user.account_page_url` on the server). The widget then shows the balance, "Sign out" and a button to that page; it signs the visitor in by itself once they have done so there, and refreshes the balance when they come back. Use this unless the site itself wants to show the purchase.
+
 The server needs `end_user.magic_link_confirm_base_url` set to a page that confirms the link (`POST /api/chat/end_user/confirm`) and working SMTP settings.
 
 ### Styling Customization
@@ -441,7 +443,7 @@ Restyles the header, message bubbles, input, and Markdown content for a dark bac
 | `onUserMessage` | `(e: {question: string, sessionId: string \| null}) => void` | No | - | Called after the visitor sends a message - see [Reacting to messages, link cards](#reacting-to-messages-link-cards) |
 | `onAssistantMessage` | `(e: AssistantMessageEvent) => ChatCard[] \| void \| Promise<ChatCard[] \| void>` | No | - | Called once per completed answer; may return cards to show below it - see [Reacting to messages, link cards](#reacting-to-messages-link-cards) |
 | `sponsoredLabel` | `string` | No | `'Anzeige'` | Label on every sponsored card |
-| `endUserLicensing` | `boolean` | No | `false` | Let visitors log in by email and use their own token budget - see [End-user licensing](#end-user-licensing-magic-link-auth--credits) |
+| `endUserLicensing` | `boolean \| 'page'` | No | `false` | Let visitors log in by email and use their own token budget, in the widget (`true`) or on ConverZen's account page (`'page'`) - see [End-user licensing](#end-user-licensing-magic-link-auth--credits) |
 | `endUserLabels` | `Partial<EndUserLabels>` | No | English | Texts of the login and balance UI |
 | `locale` | `string` | No | - | Language of the login email and number/date format in the balance UI, e.g. `"de"` |
 
