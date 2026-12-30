@@ -254,9 +254,11 @@ globalThis.fetch = realFetch;
     close() { this.readyState = 2; }
   };
   let loginBody = null;
+  let loginHeaders = null;
   globalThis.fetch = async (url, init) => {
     if (String(url).endsWith('/start_login')) {
       loginBody = JSON.parse(init.body);
+      loginHeaders = init.headers;
       return new Response(JSON.stringify({ pending_id: 'p1' }), { status: 200 });
     }
     return new Response('{}', { status: 200 });
@@ -310,8 +312,51 @@ globalThis.fetch = realFetch;
   otherTab.deauthenticateEndUser();
   notify(key);
   assert(thisTab.getState().endUserAuth === null, 'tabs: so is signing out');
+
+  // Signing out: the next person must not find the previous one's
+  // conversation or address; an expired login changes neither.
+  const login = (email) => ({ token: email, expiresAt: Math.floor(Date.now() / 1000) + 86400, email });
+  const hello = () => thisTab.getState().messages.some((m) => m.content === 'hello');
+  const lastEmail = () => localStorage.getItem([...keys].find((k) => k.includes('last_email')));
+  await tick(); // history loaded
+  thisTab.authenticateEndUser(login('me@example.com'));
+  await thisTab.sendMessage('hello');
+  thisTab.deauthenticateEndUser();
+  assert(hello() && lastEmail() === 'me@example.com', 'sign-out: a login that expired keeps conversation and address');
+  thisTab.authenticateEndUser(login('me@example.com'));
+  assert(hello(), 'sign-out: the same address again keeps the conversation');
+  thisTab.signOutEndUser();
+  await tick();
+  assert(!hello() && thisTab.getState().endUserAuth === null, 'sign-out: conversation cleared');
+  assert(lastEmail() === null, 'sign-out: address forgotten');
+  thisTab.authenticateEndUser(login('me@example.com'));
+  await thisTab.sendMessage('hello');
+  thisTab.authenticateEndUser(login('other@example.com'));
+  await tick();
+  assert(!hello() && thisTab.getState().endUserAuth.email === 'other@example.com', 'sign-out: another address starts a new conversation');
+
+  await thisTab.sendMessage('hello');
+  otherTab.deauthenticateEndUser(); // expired over there
+  notify(key);
+  assert(hello() && thisTab.getState().endUserAuth === null, 'tabs: a login that expired in another tab keeps the conversation');
+  thisTab.authenticateEndUser(login('me@example.com'));
+  otherTab.signOutEndUser();
+  notify(key);
+  await tick();
+  assert(!hello() && thisTab.getState().endUserAuth === null, 'tabs: signing out in another tab clears it here, too');
   otherTab.dispose(); thisTab.dispose();
   delete globalThis.window;
+
+  assert(!('X-Client-Id' in loginHeaders), 'login: a getToken token already carries the client_id');
+  const keyBot = createChatCore({ ...base, getToken: undefined, apiKey: 'k', publicId: 'pub', historyKey: 'k' });
+  const loginFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) =>
+    String(url).endsWith('/client_id') ? new Response(JSON.stringify({ client_id: 'cid-1' }), { status: 200 }) : loginFetch(url, init);
+  void keyBot.loginEndUser('me@example.com');
+  await tick();
+  assert(loginHeaders['X-API-Key'] === 'k' && typeof loginHeaders['X-Client-Id'] === 'string', 'login: an apiKey embed sends its client_id');
+  keyBot.dispose();
+  globalThis.fetch = loginFetch;
 
   const refused = make('c');
   const waiting = refused.loginEndUser('me@example.com');

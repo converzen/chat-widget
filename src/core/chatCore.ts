@@ -31,6 +31,7 @@ import { rejectedResponse, toVoiceStartError, VOICE_TEXT } from './voiceErrors';
 import {
   createEndUserStore,
   isEndUserAuthValid,
+  loadLastKnownEmail,
   startEndUserLogin,
   waitForEndUserAction,
   type EndUserAuth,
@@ -120,6 +121,9 @@ export interface ChatCoreStore {
   clearHistory(): Promise<void>;
   authenticateEndUser(auth: EndUserAuth): void;
   deauthenticateEndUser(): void;
+  /** Signs the visitor out for good: ends a call, clears the conversation and
+   *  forgets the address. Their tokens stay in their account. */
+  signOutEndUser(): void;
   /** Emails a login link to `email` and resolves once it was opened
    *  ('verified' - the visitor is logged in then) or the wait ended.
    *  `onLinkSent` fires when the email is on its way. Rejects with a
@@ -955,13 +959,31 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     // A running call keeps the identity it started with. If that one is out
     // of budget, end it: the next call uses the login.
     const callIsBlocked = state.showAuthNudge && voiceHandle !== null;
+    const previous = state.endUserAuth;
     setState({ endUserAuth: auth, showAuthNudge: false });
-    if (callIsBlocked) stopVoice();
+    if (previous && previous.email !== auth.email) leaveConversation();
+    else if (callIsBlocked) stopVoice();
+  }
+
+  /** Somebody else takes over the widget: the call would go on spending the
+   *  previous visitor's tokens, and the conversation is theirs. */
+  function leaveConversation(): void {
+    if (voiceHandle) stopVoice();
+    void clearHistory();
   }
 
   function deauthenticateEndUser(): void {
     endUserStore.clearAuth();
     setState({ endUserAuth: null, showAuthNudge: false });
+  }
+
+  /** The visitor signs out on purpose. (`deauthenticateEndUser` is for a
+   *  login the server no longer accepts: the visitor is still the same.) */
+  function signOutEndUser(): void {
+    cancelPendingLogin();
+    endUserStore.forget();
+    setState({ endUserAuth: null, showAuthNudge: false });
+    leaveConversation();
   }
 
   /** Another tab of the site logged this visitor in or out - typically the
@@ -970,7 +992,10 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     if (e.key !== endUserStore.authKey) return;
     const auth = endUserStore.loadAuth();
     if (isEndUserAuthValid(auth)) adoptEndUser(auth);
-    else if (state.endUserAuth) setState({ endUserAuth: null, showAuthNudge: false });
+    else if (state.endUserAuth) {
+      setState({ endUserAuth: null, showAuthNudge: false });
+      if (loadLastKnownEmail() === null) leaveConversation(); // signed out, not expired
+    }
   }
 
   let pendingLogin: AbortController | null = null;
@@ -1003,7 +1028,8 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   async function loginEndUser(email: string, onLinkSent?: () => void): Promise<EndUserWaitOutcome['status']> {
     const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
     const auth = await getTenantAuthToken();
-    const pendingId = await startEndUserLogin(baseUrl, auth, email, normalizeVoicePersona(), config.locale);
+    const clientId = auth.type === 'apiKey' ? await getClientId() : null;
+    const pendingId = await startEndUserLogin(baseUrl, auth, email, normalizeVoicePersona(), config.locale, clientId);
     cancelPendingLogin(); // only now: a refused request must not end an earlier wait
     const pending = { pendingId, email, startedAt: Date.now() };
     endUserStore.savePendingLogin(pending);
@@ -1098,6 +1124,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     clearHistory,
     authenticateEndUser,
     deauthenticateEndUser,
+    signOutEndUser,
     loginEndUser,
     getTenantAuthToken,
     setCaptchaContainer,

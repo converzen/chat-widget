@@ -214,6 +214,10 @@ locks = [];
   rejectToken = 'eu';
   await core.startVoice(null);
   assert(bearer.join() === 'Bearer eu,Bearer t' && core.getState().endUserAuth === null && core.getState().voiceStatus !== 'failed', 'login: a rejected one is dropped and the call starts without it');
+  core.authenticateEndUser(login('eu2'));
+  await core.startVoice(null);
+  core.signOutEndUser();
+  assert(core.getState().voiceStatus === 'stopped' && core.getState().endUserAuth === null, 'sign-out: ends the running call');
   core.dispose();
 }
 

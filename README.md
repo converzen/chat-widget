@@ -358,7 +358,7 @@ cvzWidget.init({
 });
 ```
 
-Budgets are granted by hand in the ConverZen dashboard (End Users), or bought as a plan if the account sells any; without plans on sale no purchase button is shown. The login is kept in `localStorage`, separately per bot (`publicId`, `persona`, `historyKey`). All texts can be replaced with `endUserLabels` (type `EndUserLabels`, exported from `/core`). Default `false` - no UI, no behavior change.
+Budgets are granted by hand in the ConverZen dashboard (End Users), or bought as a plan if the account sells any; without plans on sale no purchase button is shown. The login is kept in `localStorage`, separately per bot (`publicId`, `persona`, `historyKey`). Signing out ends a running call, clears the conversation and forgets the address on this device; signing in with another address does the same. All texts can be replaced with `endUserLabels` (type `EndUserLabels`, exported from `/core`). Default `false` - no UI, no behavior change.
 
 The server needs `end_user.magic_link_confirm_base_url` set to a page that confirms the link (`POST /api/chat/end_user/confirm`) and working SMTP settings.
 

@@ -49,6 +49,7 @@ export function useChatCoreAdapter(config: WidgetConfig): ChatCoreAdapterResult 
     clearHistory: store.clearHistory,
     authenticateEndUser: store.authenticateEndUser,
     deauthenticateEndUser: store.deauthenticateEndUser,
+    signOutEndUser: store.signOutEndUser,
     loginEndUser: store.loginEndUser,
     getTenantAuthToken: store.getTenantAuthToken,
     setCaptchaContainer: store.setCaptchaContainer,

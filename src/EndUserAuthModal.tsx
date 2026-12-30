@@ -234,6 +234,7 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
             )}
             <button
               onClick={() => {
+                setEmail('');
                 setView('email');
                 setErrorMessage(null);
               }}
@@ -241,15 +242,22 @@ export const EndUserAuthModal = ({ open, onClose, darkMode, baseUrl, labels, loc
             >
               {labels.differentEmail}
             </button>
-            <button
-              onClick={() => {
-                onSignOut();
-                onClose();
-              }}
-              className={`cvz-text-xs cvz-underline cvz-self-start ${subTextClass}`}
-            >
-              {labels.signOut}
-            </button>
+            <div className={`cvz-flex cvz-flex-col cvz-gap-1 cvz-border-t cvz-pt-3 ${darkMode ? 'cvz-border-gray-600' : 'cvz-border-gray-200'}`}>
+              <button
+                onClick={() => {
+                  onSignOut();
+                  onClose();
+                }}
+                className={`cvz-rounded-lg cvz-border cvz-px-3 cvz-py-2 cvz-text-sm cvz-font-medium ${
+                  darkMode
+                    ? 'cvz-border-gray-600 cvz-text-gray-100 hover:cvz-bg-gray-700'
+                    : 'cvz-border-gray-300 cvz-text-gray-800 hover:cvz-bg-gray-100'
+                }`}
+              >
+                {labels.signOut}
+              </button>
+              <p className={`cvz-text-xs ${subTextClass}`}>{labels.signOutHint}</p>
+            </div>
           </div>
         )}
 

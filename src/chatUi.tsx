@@ -660,7 +660,7 @@ export const ChatShell = ({ config, core, headerAccessory, inputAccessory, input
             locale={config.locale}
             endUserAuth={core.endUserAuth}
             login={core.loginEndUser}
-            onSignOut={core.deauthenticateEndUser}
+            onSignOut={core.signOutEndUser}
             savePendingCheckout={(pending) => createEndUserStore(config).savePendingCheckout(pending)}
             initialEmail={loadLastKnownEmail() ?? undefined}
           />

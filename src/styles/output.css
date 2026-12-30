@@ -1231,6 +1231,10 @@ video {
   padding-right: 3rem;
 }
 
+.cvz-pt-3 {
+  padding-top: 0.75rem;
+}
+
 .cvz-text-left {
   text-align: left;
 }
@@ -1563,6 +1567,11 @@ video {
 .hover\:cvz-bg-blue-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(29 78 216 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:cvz-bg-gray-100:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(243 244 246 / var(--tw-bg-opacity, 1));
 }
 
 .hover\:cvz-bg-gray-200:hover {
