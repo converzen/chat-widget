@@ -192,6 +192,8 @@ function authHeader(auth: BaseAuth): Record<string, string> {
 async function readErrorMessage(res: Response): Promise<string> {
   try {
     const body = await res.json();
+    // cvz-chat answers errors with the bare message as a JSON string
+    if (body && typeof body === 'string') return body;
     if (body && typeof body.message === 'string') return body.message;
     if (body && typeof body.error === 'string') return body.error;
   } catch {
