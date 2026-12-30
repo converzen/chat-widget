@@ -123,6 +123,8 @@ export interface EndUserStore {
   loadAuth(): EndUserAuth | null;
   saveAuth(auth: EndUserAuth): void;
   clearAuth(): void;
+  /** Like `clearAuth`, but also forgets the address (signing out on purpose). */
+  forget(): void;
   loadPendingLogin(): PendingLogin | null;
   savePendingLogin(pending: PendingLogin): void;
   clearPendingLogin(): void;
@@ -151,6 +153,12 @@ export function createEndUserStore(
     },
     // Keeps the last-known email, so logging in again doesn't mean retyping it.
     clearAuth: () => clearStorage(authKey),
+    // Address first: other tabs react to the login key and tell by the
+    // address whether this was a sign-out (see chatCore's onStorage).
+    forget() {
+      clearStorage(LAST_EMAIL_STORAGE_KEY);
+      clearStorage(authKey);
+    },
     loadPendingLogin: () =>
       parse<PendingLogin>(
         readStorage(loginKey),
@@ -201,10 +209,17 @@ export async function startEndUserLogin(
   email: string,
   persona?: ChatPersonaIdentifier | null,
   language?: string,
+  clientId?: string | null,
 ): Promise<string> {
   const res = await fetch(`${baseUrl}/api/chat/end_user/start_login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader(auth) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(auth),
+      // Tells the server which browser registers; a getToken token already
+      // carries it. Without one the login works, but brings no welcome credit.
+      ...(auth.type === 'apiKey' && clientId ? { 'X-Client-Id': clientId } : {}),
+    },
     body: JSON.stringify({ email, persona: persona ?? undefined, language }),
   });
   if (!res.ok) {

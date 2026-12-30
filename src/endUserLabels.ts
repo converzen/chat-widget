@@ -42,6 +42,8 @@ export interface EndUserLabels {
   planTokens: string;
   differentEmail: string;
   signOut: string;
+  /** Under the sign-out button. */
+  signOutHint: string;
   back: string;
   close: string;
 }
@@ -73,6 +75,7 @@ export const DEFAULT_END_USER_LABELS: EndUserLabels = {
   planTokens: '{tokens} tokens',
   differentEmail: 'Use a different email',
   signOut: 'Sign out',
+  signOutHint: 'Ends the conversation on this device. Your tokens stay in your account.',
   back: 'Back',
   close: 'Close',
 };
