@@ -188,6 +188,7 @@ export type VoiceSessionFactory = (params: VoiceSessionStartParams) => Promise<V
 export interface TokenResponse {
   token: string;
   expiresAt?: number; // Unix timestamp in milliseconds. Omit for a token that never expires.
+  expires_at?: number; // The same in seconds, as cvz-chat's get_token answers it. Used if expiresAt is missing.
 }
 
 export interface WidgetStyle {

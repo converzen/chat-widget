@@ -406,5 +406,51 @@ globalThis.fetch = realFetch;
   globalThis.fetch = realFetch;
 }
 
+// --- voice: a rejected host token is replaced once ---
+for (const recovers of [true, false]) {
+  let minted = 0;
+  const used = [];
+  const core = createChatCore(
+    // no expiresAt: the widget can't know that the cached token is stale
+    { chatUrl: 'http://chat.test', getToken: async () => `t${++minted}`, persistMessages: false },
+    {
+      voiceSessionFactory: async (p) => {
+        used.push(p.token);
+        if (used.length > 1 && !(recovers && p.token === 't2')) {
+          throw Object.assign(new Error('offer rejected (401)'), {
+            name: 'VoiceStartError', kind: 'unavailable', userMessage: 'Voice is not available', unauthorized: true,
+          });
+        }
+        p.callbacks.onStatusChange('connected');
+        return { stop() {}, send: () => true };
+      },
+    },
+  );
+  await core.startVoice(null);
+  core.stopVoice();
+  await core.startVoice(null);
+  const st = core.getState();
+  assert(used.join() === 't1,t1,t2', `voice 401: one retry with a new token (${used.join()})`);
+  assert(
+    recovers ? st.voiceStatus === 'connected' && !st.voiceError : st.voiceStatus === 'failed' && !!st.voiceError,
+    `voice 401: ${recovers ? 'the call starts' : 'a second rejection is shown'}`,
+  );
+  core.dispose();
+}
+
+// --- cvz-chat's get_token answer passed on as is: expires_at in seconds ---
+for (const [ttl, mints] of [[-60, 2], [900, 1]]) {
+  let minted = 0;
+  const core = createChatCore({
+    chatUrl: 'http://chat.test',
+    getToken: async () => ({ token: `t${++minted}`, expires_at: Math.floor(Date.now() / 1000) + ttl }),
+    persistMessages: false,
+  });
+  await core.getTenantAuthToken();
+  await core.getTenantAuthToken();
+  assert(minted === mints, `expires_at: ${ttl < 0 ? 'an expired token is replaced' : 'a valid token is reused'}`);
+  core.dispose();
+}
+
 console.log(failures === 0 ? '\nAll smoke checks passed.' : `\n${failures} smoke check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);
