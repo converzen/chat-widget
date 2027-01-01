@@ -23,7 +23,9 @@ import type {
   VoiceServerEvent,
   VoiceSessionFactory,
   VoiceSessionHandle,
+  VoiceChange,
 } from '../types';
+import { createMessageChannel } from './messageChannel';
 import { streamChat } from '../services/streaming';
 import { getOrCreateClientId, isInvalidClientIdError, refreshClientIdAfterRejection, type CaptchaMount } from '../clientId';
 import { createDefaultHistory } from '../history';
@@ -161,6 +163,9 @@ export interface ChatCoreStore {
   /** Mute / unmute spoken replies. Applies to the running voice session
    *  (cutting off a reply being spoken) and is remembered for the next one. */
   setVoiceTts(enabled: boolean): void;
+  /** Whether cvz-chat records voice calls, so that the visitor has to agree
+   *  first. Also true if that can't be found out. */
+  recordsVoice(): Promise<boolean>;
   /** Aborts any in-flight stream and drops pending frame callbacks - call
    *  when the presentation unmounts (e.g. WidgetManager.hide() before a
    *  re-init with a different persona), so a reply still streaming for the
@@ -223,6 +228,20 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   function setState(patch: Partial<ChatCoreState>) {
     state = { ...state, ...patch };
     notify();
+    reportVoiceChange();
+  }
+
+  let reportedVoice: VoiceChange = { active: false, speaking: false };
+  /** Tells the host (`onVoiceChange`), if something changed for it. */
+  function reportVoiceChange(active = state.voiceStatus === 'connected'): void {
+    const speaking = active && (state.voiceTts ?? state.voiceTtsPref ?? true);
+    if (active === reportedVoice.active && speaking === reportedVoice.speaking) return;
+    reportedVoice = { active, speaking };
+    try {
+      config.onVoiceChange?.({ active, speaking });
+    } catch (error) {
+      console.error('cvzWidget: onVoiceChange failed', error);
+    }
   }
 
   const isFinalizingRef = { current: false };
@@ -319,6 +338,52 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     return typeof p === 'string' ? { alias: p } : p;
   }
 
+  // --- message channel (see ./messageChannel.ts) ---
+  const messageTypes = config.onMessage ? (config.messageTypes ?? []) : [];
+  const accepts = messageTypes.map((type) => `custom:${type}`);
+  const messageChannel =
+    messageTypes.length > 0
+      ? createMessageChannel({
+          baseUrl: config.chatUrl || DEFAULT_CHAT_API_URL,
+          persist: persistMessages,
+          getHeaders: async (refresh) => {
+            const auth = await getAuthToken(refresh);
+            const clientId = await getClientId();
+            return {
+              ...(auth.type === 'apiKey' ? { 'X-API-Key': auth.token } : { Authorization: `Bearer ${auth.token}` }),
+              ...(clientId ? { 'X-Client-Id': clientId } : {}),
+            };
+          },
+          onMessage: (message) => {
+            if (message.ns !== 'custom' || !messageTypes.includes(message.type)) return;
+            try {
+              config.onMessage?.(message);
+            } catch (error) {
+              console.error('cvzWidget: onMessage failed', error);
+            }
+          },
+        })
+      : null;
+
+  /** Whether cvz-chat records voice calls. If in doubt, yes: the visitor is
+   *  asked once too often rather than recorded without knowing. */
+  async function recordsVoice(): Promise<boolean> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const token = await getVoiceAuthToken();
+      const res = await fetch(`${config.chatUrl || DEFAULT_CHAT_API_URL}/api/voice/info`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      return !res.ok || (await res.json()).recording !== false;
+    } catch {
+      return true;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   /** The voice routes require `Authorization: Bearer <chat-jwt>` (never
    *  X-API-Key). In getToken/secure mode the host-minted JWT already is one;
    *  in apiKey/demo mode we exchange the API key for a short-lived chat-JWT
@@ -359,6 +424,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   async function commitVoiceResponse(content: string, sid: string): Promise<void> {
     const interrupted = replyInterrupted;
     replyInterrupted = false;
+    if (sid) messageChannel?.touch(sid);
     if (!content) {
       setState({ voiceStage: 'idle' });
       return;
@@ -477,6 +543,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         audioElement,
         tts: state.voiceTtsPref,
         mcpResources: voiceMcpResources(),
+        accepts,
         audioProcessing: config.voiceAudioProcessing,
         callbacks: {
           onStatusChange: (status) =>
@@ -584,6 +651,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         authType: auth.type,
         clientId: (await getClientId()) ?? undefined,
         extraContext: config.extraContext,
+        accepts,
         abortSignal: controller.signal,
       });
 
@@ -613,6 +681,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         switch (event.type) {
           case 'session_created':
           case 'session_continued':
+            if (event.session_id) messageChannel?.touch(event.session_id);
             if (event.session_id && event.session_id !== currentSessionId) {
               currentSessionId = event.session_id;
               setState({ sessionId: event.session_id });
@@ -919,6 +988,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   }
 
   async function clearHistory(): Promise<void> {
+    messageChannel?.close();
     if (abortController) {
       abortController.abort();
       abortController = null;
@@ -1140,6 +1210,8 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   }
 
   function dispose(): void {
+    messageChannel?.close();
+    reportVoiceChange(false);
     if (typeof window !== 'undefined') window.removeEventListener?.('storage', onStorage);
     // stops waiting, but keeps the stored login for the next page/store
     pendingLogin?.abort();
@@ -1184,6 +1256,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     startVoice: (audioElement) => startVoice(audioElement),
     stopVoice,
     setVoiceTts,
+    recordsVoice,
     isFinalizingRef,
     dispose,
   };

@@ -29,11 +29,22 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
 
   const consent = config.voiceConsent;
   const [askConsent, setAskConsent] = useState(false);
+  const [recorded, setRecorded] = useState(false);
+  const starting = useRef(false);
 
-  // The only way into a voice session: without agreement it asks instead.
-  const startVoice = () => {
-    if (consent && !hasVoiceConsent(consent)) setAskConsent(true);
-    else void core.startVoice(audioRef.current);
+  // The only way into a voice session: while cvz-chat records calls, it asks
+  // instead of starting without agreement.
+  const startVoice = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      const records = !!consent && (await core.recordsVoice());
+      setRecorded(records);
+      if (consent && records && !hasVoiceConsent(consent)) setAskConsent(true);
+      else await core.startVoice(audioRef.current);
+    } finally {
+      starting.current = false;
+    }
   };
 
   const acceptConsent = () => {
@@ -45,7 +56,7 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
 
   const toggleVoice = () => {
     if (active) core.stopVoice();
-    else startVoice();
+    else void startVoice();
   };
 
   // Optional: open a voice session as soon as the panel is opened.
@@ -54,7 +65,7 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
     if (!config.voiceAutoStart) return;
     if (core.isOpen && !autoStarted.current && core.voiceStatus === 'idle') {
       autoStarted.current = true;
-      startVoice();
+      void startVoice();
     }
     if (!core.isOpen) autoStarted.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,7 +104,7 @@ const VoiceApp = ({ config }: VoiceAppProps) => {
         </>
       }
       inputNotice={
-        consent && active ? (
+        consent && recorded && active ? (
           <VoiceRecordingBanner text={consent.recordingLabel} darkMode={config.darkMode} />
         ) : consent && askConsent ? (
           <VoiceConsentNotice

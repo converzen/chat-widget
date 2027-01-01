@@ -5,6 +5,7 @@ import { ChatMessage, ChatPersonaIdentifier, TokenResponse, WidgetConfig, Widget
 import { getMountedStore } from './useChatCoreAdapter';
 export {ChatMessage, ChatPersonaIdentifier};
 export type {ChatCard, AssistantMessageEvent};
+export type { ChannelMessage } from "@/types";
 // WidgetConfig/WidgetStyle/WidgetIcons/TokenResponse now live in ./types (see
 // core/chatCore.ts for why) - re-exported here so this stays a
 // backward-compatible import site for existing consumers of the default entry.

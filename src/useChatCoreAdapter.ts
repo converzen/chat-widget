@@ -59,6 +59,7 @@ export function useChatCoreAdapter(config: WidgetConfig): ChatCoreAdapterResult 
     startVoice: store.startVoice,
     stopVoice: store.stopVoice,
     setVoiceTts: store.setVoiceTts,
+    recordsVoice: store.recordsVoice,
     isFinalizingRef: store.isFinalizingRef,
     dispose: store.dispose,
   };

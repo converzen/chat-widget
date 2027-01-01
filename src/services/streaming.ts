@@ -18,6 +18,8 @@ export interface StreamChatParams {
     // hints. Sent on every completion/continuation call, unlike `persona`
     // which only applies to the first message of a session.
     extraContext?: Record<string, unknown>;
+    // Messages this page understands on the message channel.
+    accepts?: string[];
 }
 
 
@@ -102,7 +104,7 @@ function parseSSEBuffer(buffer: string): StreamingData[] {
 export async function* streamChat(
   params: StreamChatParams
 ): AsyncGenerator<StreamingData, void, unknown> {
-  const { baseUrl, message, sessionId, persona, authToken, authType, maxTokens, clientId, extraContext, abortSignal } = params;
+  const { baseUrl, message, sessionId, persona, authToken, authType, maxTokens, clientId, extraContext, accepts, abortSignal } = params;
 
   // Build headers
   const headers: Record<string, string> = {
@@ -145,6 +147,10 @@ export async function* streamChat(
 
   if (extraContext) {
     Object.assign(body, extraContext);
+  }
+
+  if (accepts?.length) {
+    body.accepts = accepts;
   }
 
   let path;
