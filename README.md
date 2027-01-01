@@ -186,7 +186,7 @@ async () => "eyJhbGciOi..."
 async () => ({ token: "eyJhbGciOi...", expiresAt: Date.now() + 3600_000 })
 ```
 
-`expiresAt` is a Unix timestamp **in milliseconds**; omit it for a token with no fixed lifetime.
+`expiresAt` is a Unix timestamp **in milliseconds**; omit it for a token with no fixed lifetime. Passing on cvz-chat's `get_token` answer unchanged (`{ token, expires_at }`, in seconds) works too.
 
 On a 401/403 from the chat API, the widget clears its cached token, calls `getToken` again, and retries the request once.
 

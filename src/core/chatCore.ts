@@ -297,7 +297,9 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
 
     const fetchToken = async (): Promise<TokenResponse> => {
       const rawResult = await getToken(await getClientId());
-      return typeof rawResult === 'string' ? { token: rawResult, expiresAt: undefined } : rawResult;
+      if (typeof rawResult === 'string') return { token: rawResult, expiresAt: undefined };
+      // cvz-chat's own answer, passed on as is, says `expires_at` (seconds).
+      return { ...rawResult, expiresAt: rawResult.expiresAt ?? rawResult.expires_at };
     };
 
     let tokenResult: TokenResponse;
@@ -387,11 +389,12 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
   /** The voice routes require `Authorization: Bearer <chat-jwt>` (never
    *  X-API-Key). In getToken/secure mode the host-minted JWT already is one;
    *  in apiKey/demo mode we exchange the API key for a short-lived chat-JWT
-   *  via POST /api/chat/get_token (mirrors cvz-admin's getVoiceToken). */
-  async function getVoiceAuthToken(): Promise<string> {
+   *  via POST /api/chat/get_token (mirrors cvz-admin's getVoiceToken).
+   *  `forceRefresh` skips the cached host token. */
+  async function getVoiceAuthToken(forceRefresh = false): Promise<string> {
     if (isEndUserAuthValid(state.endUserAuth)) return state.endUserAuth.token;
     if (!config.apiKey && config.getToken) {
-      const auth = await getTenantAuthToken();
+      const auth = await getTenantAuthToken(forceRefresh);
       return auth.token;
     }
     if (!config.apiKey) {
@@ -534,7 +537,7 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
     let usedEndUserAuth = false;
     try {
       usedEndUserAuth = isEndUserAuthValid(state.endUserAuth);
-      const token = await getVoiceAuthToken();
+      const token = await getVoiceAuthToken(retried);
       const baseUrl = config.chatUrl || DEFAULT_CHAT_API_URL;
       voiceHandle = await voiceSessionFactory({
         baseUrl,
@@ -570,6 +573,13 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
         // The visitor's login was rejected (expired, key revoked): go on
         // without it, like text chat does.
         deauthenticateEndUser();
+        setState({ voiceStatus: 'idle' });
+        return startVoice(audioElement, true);
+      }
+      if (failure.unauthorized && !config.apiKey && config.getToken && !retried) {
+        // The cached host token was rejected: expired (the host gave no
+        // expiresAt) or superseded by one minted in another tab. Ask for a
+        // new one and try once more, like text chat does.
         setState({ voiceStatus: 'idle' });
         return startVoice(audioElement, true);
       }
