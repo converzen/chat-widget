@@ -438,5 +438,19 @@ for (const recovers of [true, false]) {
   core.dispose();
 }
 
+// --- cvz-chat's get_token answer passed on as is: expires_at in seconds ---
+for (const [ttl, mints] of [[-60, 2], [900, 1]]) {
+  let minted = 0;
+  const core = createChatCore({
+    chatUrl: 'http://chat.test',
+    getToken: async () => ({ token: `t${++minted}`, expires_at: Math.floor(Date.now() / 1000) + ttl }),
+    persistMessages: false,
+  });
+  await core.getTenantAuthToken();
+  await core.getTenantAuthToken();
+  assert(minted === mints, `expires_at: ${ttl < 0 ? 'an expired token is replaced' : 'a valid token is reused'}`);
+  core.dispose();
+}
+
 console.log(failures === 0 ? '\nAll smoke checks passed.' : `\n${failures} smoke check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

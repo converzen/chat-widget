@@ -278,7 +278,9 @@ export function createChatCore(config: WidgetConfig, options: ChatCoreOptions = 
 
     const fetchToken = async (): Promise<TokenResponse> => {
       const rawResult = await getToken(await getClientId());
-      return typeof rawResult === 'string' ? { token: rawResult, expiresAt: undefined } : rawResult;
+      if (typeof rawResult === 'string') return { token: rawResult, expiresAt: undefined };
+      // cvz-chat's own answer, passed on as is, says `expires_at` (seconds).
+      return { ...rawResult, expiresAt: rawResult.expiresAt ?? rawResult.expires_at };
     };
 
     let tokenResult: TokenResponse;
