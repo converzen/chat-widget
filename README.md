@@ -599,7 +599,7 @@ With `/core`, pass the same option: `createChatCore(config, { voiceSessionFactor
 
 ### Agreement to recording
 
-If the server records voice calls, set `voiceConsent`. The mic button then asks first, and no call starts unless the visitor agrees; the text chat keeps working. The answer is kept in the browser's local storage. Change `version` when the text changes in substance, and everyone is asked again. During a call, `recordingLabel` is shown above the text field.
+If the server may record voice calls, set `voiceConsent`. While it does record (`GET /api/voice/info`), the mic button asks first, and no call starts unless the visitor agrees; the text chat keeps working. If the widget can't find out whether calls are recorded, it asks too. The answer is kept in the browser's local storage. Change `version` when the text changes in substance, and everyone is asked again. During a call, `recordingLabel` is shown above the text field.
 
 ```js
 cvzVoiceWidget.init({
@@ -617,7 +617,11 @@ cvzVoiceWidget.init({
 });
 ```
 
-A custom UI on `/core` or `/react` has to ask by itself before it calls `startVoice`.
+A custom UI on `/core` or `/react` has to ask by itself before it calls `startVoice`; `recordsVoice()` says whether it needs to.
+
+### Following a call
+
+`onVoiceChange({ active, speaking })` is called when a call starts or ends, and when its replies are switched between spoken and text only.
 
 ### Voice calls on phones
 
@@ -633,6 +637,33 @@ cvzVoiceWidget.init({
   voiceAudioProcessing: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
 });
 ```
+
+## Messages from your plugins
+
+A tool of your own ConverZen plugin can send a message to the page the widget runs on, for example to start a timer. This is separate from the chat: the bot's answer doesn't have to contain anything special, and it works the same in text chats and voice calls.
+
+```js
+cvzWidget.init({
+  // ...
+  messageTypes: ['timer.set', 'timer.cancel'], // what this page understands
+  onMessage: (message) => {
+    if (message.type === 'timer.set') startTimer(message.payload, message.age_ms);
+  },
+});
+```
+
+```json
+{ "v": 1, "id": "1798797600000000", "ns": "custom", "source": "set_timer", "type": "timer.set",
+  "payload": { "label": "Eggs", "seconds": 480 }, "age_ms": 120 }
+```
+
+- `ns` is `custom` for your plugins' messages. `cvz` is reserved for ConverZen's own, which the widget handles itself.
+- `source` is the tool that sent it. `age_ms` is how long ago that was.
+- A message whose type isn't in `messageTypes` is not sent, and the bot is told that it didn't work.
+- Every open tab gets the message, and a page that lost its connection gets it late. Put an id into the payload if doing it twice would be wrong.
+- Check the payload like any other input; the model chose its values.
+
+The widget opens the connection with the first message on a page, and only if `messageTypes` is set.
 
 ## Examples
 

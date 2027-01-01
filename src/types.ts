@@ -161,6 +161,8 @@ export interface VoiceSessionStartParams {
   // counterpart of text chat's per-request `mcp_resources` (chatCore takes
   // them from WidgetConfig.extraContext.mcp_resources).
   mcpResources?: string[]
+  // Messages this page understands (cvz-chat's `accepts`).
+  accepts?: string[]
   audioProcessing?: VoiceAudioProcessing
   callbacks: VoiceSessionCallbacks
 }
@@ -222,6 +224,30 @@ export interface WidgetIcons {
   close?: string;    // Open launcher-button icon and the header's close-chat icon
   send?: string;     // Message input's send-button icon
   clear?: string;    // Header's clear-history icon
+}
+
+/** A message from cvz-chat on the message channel (see README). */
+export interface ChannelMessage {
+  v: 1;
+  /** Grows with every message of the conversation. */
+  id: string;
+  /** `cvz`: ConverZen's own. `custom`: from one of your plugins. */
+  ns: 'cvz' | 'custom';
+  /** The tool that sent it. */
+  source: string;
+  /** e.g. `timer.set` */
+  type: string;
+  payload: Record<string, unknown>;
+  /** How long ago it was sent: more than a moment after a lost connection. */
+  age_ms: number;
+}
+
+/** What `onVoiceChange` gets. */
+export interface VoiceChange {
+  /** A voice call is running. */
+  active: boolean;
+  /** ... and its replies are spoken. */
+  speaking: boolean;
 }
 
 export interface WidgetConfig {
@@ -311,6 +337,12 @@ export interface WidgetConfig {
   // the chat: a rejected/slow Promise just means no cards. Invalid cards
   // (no title, non-http(s) url) are dropped, at most 5 are shown.
   onAssistantMessage?: (event: AssistantMessageEvent) => ChatCard[] | void | Promise<ChatCard[] | void>;
+  // Messages from your own ConverZen plugins to this page, e.g.
+  // ['timer.set', 'timer.cancel']. A plugin's message of another type is not
+  // sent, and the bot is told that it didn't work. See README.
+  messageTypes?: string[];
+  // Called with each of those messages, once per open tab.
+  onMessage?: (message: ChannelMessage) => void;
   // Label shown on every sponsored card (default "Anzeige").
   sponsoredLabel?: string;
   // --- Voice build (cvz-widget-voice) only; ignored by the text widget. ---
@@ -334,9 +366,13 @@ export interface WidgetConfig {
   // gain. Unset values keep the browser's default (usually all on).
   voiceAudioProcessing?: VoiceAudioProcessing;
   // Ask for agreement to being recorded before the first voice session.
-  // Without it no session starts; the text chat works as always. Unset: no
-  // question - set it wherever cvz-chat records calls.
+  // Without it no session starts; the text chat works as always. Asked only
+  // while cvz-chat records calls, or if that can't be found out. Unset: no
+  // question - set it wherever cvz-chat may record calls.
   voiceConsent?: VoiceConsent;
+  // Called when a call starts or ends, and when its replies are switched
+  // between spoken and text only - e.g. to keep the screen on.
+  onVoiceChange?: (change: VoiceChange) => void;
 }
 
 export interface ChatModalConfig {

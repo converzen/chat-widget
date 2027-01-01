@@ -14,6 +14,7 @@ import {
 } from '@/types';
 export { ChatMessage, ChatPersonaIdentifier };
 export type { ChatCard, AssistantMessageEvent };
+export type { ChannelMessage, VoiceChange } from '@/types';
 export type { TokenResponse, WidgetConfig, WidgetStyle, WidgetIcons };
 export type { VoiceStatus, VoiceStage, VoiceServerEvent } from '@/types';
 

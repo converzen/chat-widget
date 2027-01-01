@@ -35,7 +35,7 @@ function micConstraints(p: VoiceAudioProcessing | undefined): true | MediaTrackC
 const MAX_PENDING_EVENTS = 20;
 
 export async function createVoiceSession(params: VoiceSessionStartParams): Promise<VoiceSessionHandle> {
-  const { baseUrl, token, sessionId, audioElement, tts, mcpResources, audioProcessing, callbacks } = params;
+  const { baseUrl, token, sessionId, audioElement, tts, mcpResources, accepts, audioProcessing, callbacks } = params;
   const log = (m: string) => callbacks.onLog?.(m);
 
   // Ask for the mic first - a denial here should fail before we open any
@@ -115,6 +115,7 @@ export async function createVoiceSession(params: VoiceSessionStartParams): Promi
       session_id: sid,
       ...(typeof tts === 'boolean' ? { tts } : {}),
       ...(mcpResources && mcpResources.length > 0 ? { mcp_resources: mcpResources } : {}),
+      ...(accepts && accepts.length > 0 ? { accepts } : {}),
     }),
   });
 
